@@ -1,8 +1,8 @@
 package io.github.rosemoe.sora.langs.java;
 
+import Ninja.coder.Ghostemane.code.IdeEditor;
 import io.github.rosemoe.sora.data.CompletionItem;
 import io.github.rosemoe.sora.text.TextAnalyzeResult;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -15,6 +15,18 @@ public class JavaAutoComplete implements AutoCompleteProvider {
   private String[] mKeywords;
   private boolean mKeywordsAreLowCase;
   private JavaCardshorts shortcard;
+  private IdeEditor editor;
+  boolean isMd = false;
+
+  public JavaAutoComplete() {}
+
+  public JavaAutoComplete(IdeEditor editor) {
+    this.editor = editor;
+  }
+
+  public void setMd(boolean isMd) {
+    this.isMd = isMd;
+  }
 
   public void setKeywords(String[] keywords) {
     mKeywords = keywords;
@@ -50,8 +62,7 @@ public class JavaAutoComplete implements AutoCompleteProvider {
       Collections.sort(words, CompletionItem.COMPARATOR_BY_NAME);
       keywords.addAll(words);
     }
-    shortcard = new JavaCardshorts(keywords,prefix);
-
+    shortcard = new JavaCardshorts(keywords, prefix);
     return keywords;
   }
 
