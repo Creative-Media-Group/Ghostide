@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import io.github.rosemoe.sora.interfaces.AutoCompleteProvider;
 import lsp4custom.com.ninjacoder.customhtmllsp.JavaCardshorts;
+import lsp4custom.com.ninjacoder.customhtmllsp.TypeScriptCardshorts;
 
 public class JavaAutoComplete implements AutoCompleteProvider {
 
@@ -17,13 +18,13 @@ public class JavaAutoComplete implements AutoCompleteProvider {
   private JavaCardshorts shortcard;
   private IdeEditor editor;
   boolean isMd = false;
-  
+  private List<CompletionItem> it;
+  private String prf;
 
   public JavaAutoComplete() {}
 
   public JavaAutoComplete(IdeEditor editor) {
     this.editor = editor;
-    
   }
 
   public void setMd(boolean isMd) {
@@ -41,6 +42,7 @@ public class JavaAutoComplete implements AutoCompleteProvider {
     List<CompletionItem> keywords = new ArrayList<>();
     final String[] keywordArray = mKeywords;
     final boolean lowCase = mKeywordsAreLowCase;
+    prf = prefix;
 
     String match = prefix;
     if (keywordArray != null) {
@@ -65,9 +67,13 @@ public class JavaAutoComplete implements AutoCompleteProvider {
       keywords.addAll(words);
     }
     shortcard = new JavaCardshorts(keywords, prefix);
-    
 
+    it = keywords;
     return keywords;
+  }
+
+  public void setTsCardshorts() {
+    new TypeScriptCardshorts(it, prf);
   }
 
   public static class Identifiers {
