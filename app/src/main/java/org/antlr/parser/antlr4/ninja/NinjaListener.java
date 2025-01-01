@@ -1,4 +1,4 @@
-// Generated from /storage/emulated/0/apk/Ninja.g4 by ANTLR 4.13.1
+// Generated from /storage/emulated/0/AndroidIDEProjects/Ghost-web-ide2/grammars-v4/Ninja.g4 by ANTLR 4.13.1
 package org.antlr.parser.antlr4.ninja;
 import org.antlr.v4.runtime.tree.ParseTreeListener;
 
@@ -19,6 +19,16 @@ public interface NinjaListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	void exitInstallRule(NinjaParser.InstallRuleContext ctx);
+	/**
+	 * Enter a parse tree produced by {@link NinjaParser#user}.
+	 * @param ctx the parse tree
+	 */
+	void enterUser(NinjaParser.UserContext ctx);
+	/**
+	 * Exit a parse tree produced by {@link NinjaParser#user}.
+	 * @param ctx the parse tree
+	 */
+	void exitUser(NinjaParser.UserContext ctx);
 	/**
 	 * Enter a parse tree produced by the {@code forStatement}
 	 * labeled alternative in {@link NinjaParser#forsteament}.

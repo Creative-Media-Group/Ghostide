@@ -1,4 +1,4 @@
-// Generated from /storage/emulated/0/apk/Ninja.g4 by ANTLR 4.13.1
+// Generated from /storage/emulated/0/AndroidIDEProjects/Ghost-web-ide2/grammars-v4/Ninja.g4 by ANTLR 4.13.1
 package org.antlr.parser.antlr4.ninja;
 import org.antlr.v4.runtime.Lexer;
 import org.antlr.v4.runtime.CharStream;

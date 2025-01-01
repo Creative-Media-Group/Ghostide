@@ -1,4 +1,4 @@
-// Generated from /storage/emulated/0/apk/Ninja.g4 by ANTLR 4.13.1
+// Generated from /storage/emulated/0/AndroidIDEProjects/Ghost-web-ide2/grammars-v4/Ninja.g4 by ANTLR 4.13.1
 package org.antlr.parser.antlr4.ninja;
 
 import org.antlr.v4.runtime.ParserRuleContext;
@@ -24,6 +24,18 @@ public class NinjaBaseListener implements NinjaListener {
 	 * <p>The default implementation does nothing.</p>
 	 */
 	@Override public void exitInstallRule(NinjaParser.InstallRuleContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void enterUser(NinjaParser.UserContext ctx) { }
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The default implementation does nothing.</p>
+	 */
+	@Override public void exitUser(NinjaParser.UserContext ctx) { }
 	/**
 	 * {@inheritDoc}
 	 *
