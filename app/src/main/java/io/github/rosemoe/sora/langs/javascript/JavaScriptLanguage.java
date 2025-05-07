@@ -2,7 +2,6 @@ package io.github.rosemoe.sora.langs.javascript;
 
 import ir.ninjacoder.ghostide.GhostIdeAppLoader;
 import android.widget.Toast;
-import com.khubla.antlr4formatter.Antlr4Formatter;
 import io.github.rosemoe.sora.interfaces.AutoCompleteProvider;
 import io.github.rosemoe.sora.interfaces.NewlineHandler;
 import io.github.rosemoe.sora.interfaces.CodeAnalyzer;
