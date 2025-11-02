@@ -64,12 +64,11 @@ public class SvgShopAdapter extends RecyclerView.Adapter<SvgShopAdapter.Holder> 
   @Override
   public void onBindViewHolder(Holder holder, int pos) {
     var ir = list.get(pos);
-    holder.bind(ir,currentSearchText);
+    holder.bind(ir, currentSearchText);
   }
 
   @Override
   public int getItemCount() {
-
     return list.size();
   }
 
