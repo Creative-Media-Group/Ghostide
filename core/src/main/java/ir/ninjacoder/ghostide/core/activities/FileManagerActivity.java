@@ -56,6 +56,7 @@ import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.gson.Gson;
+
 import com.google.gson.reflect.TypeToken;
 import com.hzy.lib7z.Z7Extractor;
 import com.ninjacoder.jgit.GitClone;
@@ -162,6 +163,7 @@ import androidx.recyclerview.selection.ItemKeyProvider;
 import androidx.recyclerview.selection.SelectionTracker;
 import androidx.recyclerview.selection.StorageStrategy;
 import ir.ninjacoder.prograsssheet.deepseek.ui.DeepSeekActivity;
+
 public class FileManagerActivity extends BaseCompat
     implements FileManagerAd.onClick,
         FileWatcher.OnFileChangeListener,
@@ -409,19 +411,20 @@ public class FileManagerActivity extends BaseCompat
       setupMultiSelection();
       multiSelectionView.hide();
     }
-    bind.fabDeepSeek.setOnClickListener(v -> {
-    Intent deepSeekIntent = new Intent(FileManagerActivity.this, 
-        DeepSeekActivity.class);
-    startActivity(deepSeekIntent);
-    v.animate()
-        .scaleX(0.8f)
-        .scaleY(0.8f)
-        .setDuration(100)
-        .withEndAction(() -> {
-            v.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
-        })
-        .start();
-});
+    bind.fabDeepSeek.setOnClickListener(
+        v -> {
+          Intent deepSeekIntent = new Intent(FileManagerActivity.this, DeepSeekActivity.class);
+          startActivity(deepSeekIntent);
+          v.animate()
+              .scaleX(0.8f)
+              .scaleY(0.8f)
+              .setDuration(100)
+              .withEndAction(
+                  () -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                  })
+              .start();
+        });
   }
 
   private void setupSelectionTracker() {
@@ -495,27 +498,31 @@ public class FileManagerActivity extends BaseCompat
   }
 
   public void exitMultiSelectionMode() {
-  if (isExitingSelection) return;
-  isExitingSelection = true;
-  
-  if (selectionTracker != null) {
-    selectionTracker.clearSelection();
+    if (isExitingSelection) return;
+    isExitingSelection = true;
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+      runOnUiThread(() -> exitMultiSelectionMode());
+      return;
+    }
+
+    if (selectionTracker != null) {
+      selectionTracker.clearSelection();
+    }
+
+    isMultiSelectionMode = false;
+
+    if (multiSelectionView != null) {
+      multiSelectionView.hide();
+      multiSelectionView.setSelectAllChecked(false);
+    }
+
+    if (fileListItem != null) {
+      fileListItem.clearHighlights();
+      fileListItem.notifyDataSetChanged();
+    }
+
+    isExitingSelection = false;
   }
-  
-  isMultiSelectionMode = false;
-  
-  if (multiSelectionView != null) {
-    multiSelectionView.setVisibility(View.GONE);
-    multiSelectionView.setSelectAllChecked(false);
-  }
-  
-  if (fileListItem != null) {
-    fileListItem.clearHighlights();
-    fileListItem.notifyDataSetChanged();
-  }
-  
-  isExitingSelection = false;
-}
 
   public void clearSelection() {
     if (selectionTracker != null && selectionTracker.hasSelection()) {
@@ -667,7 +674,7 @@ public class FileManagerActivity extends BaseCompat
                 public void onFileDone() {
                   reLoadFile();
                   multiSelectionView.setResetActionCopyLayout();
-                 exitMultiSelectionMode();
+                  exitMultiSelectionMode();
                 }
 
                 @Override

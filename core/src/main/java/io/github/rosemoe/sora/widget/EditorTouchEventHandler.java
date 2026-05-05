@@ -684,7 +684,7 @@ public class EditorTouchEventHandler
     return true;
   }
 
-  @Override
+    @Override
   public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
     if (mEditor.isDrag()) {
       return false;

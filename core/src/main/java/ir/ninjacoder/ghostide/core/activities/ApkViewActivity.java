@@ -354,12 +354,17 @@ public class ApkViewActivity extends BaseCompat {
     return super.onCreateOptionsMenu(menu);
   }
 
-  @Override
-  protected void onDestroy() {
+@Override
+protected void onDestroy() {
     super.onDestroy();
+    isLoading = false;
+    if (adptor != null) {
+        adptor.shutdownExecutors();
+    }
+    
     if (executorService != null && !executorService.isShutdown()) {
-      executorService.shutdown();
+        executorService.shutdown();
     }
     mainHandler.removeCallbacksAndMessages(null);
-  }
+}
 }

@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import ir.ninjacoder.prograsssheet.R;
 import ir.ninjacoder.prograsssheet.databinding.LayoutPerfenceGroupsBinding;
 import ir.ninjacoder.prograsssheet.enums.ModBackground;
@@ -64,6 +65,12 @@ public class PerfenceLayoutSubTitle extends LinearLayout {
   public void setTextSetting(String title) {
     binding.preferenceTitle.setText(title);
     binding.description.setVisibility(INVISIBLE);
+  }
+  public TextView getTitle(){
+    return binding.preferenceTitle;
+  }
+  public TextView getDescription(){
+    return binding.description;
   }
 
   public void setBackgroundMod(ModBackground mod) {

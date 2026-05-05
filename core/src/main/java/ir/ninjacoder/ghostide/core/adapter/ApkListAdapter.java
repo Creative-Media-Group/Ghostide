@@ -29,7 +29,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import ir.ninjacoder.ghostide.core.R;
 import ir.ninjacoder.ghostide.core.activities.ApkViewActivity;
@@ -48,9 +50,12 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
 
   private ArrayList<PackageInfo> list = new ArrayList<>();
   private ArrayList<PackageInfo> listOriginal = new ArrayList<>();
-  private ExecutorService executorServiceNames = Executors.newFixedThreadPool(3, tFactory);
-  private ExecutorService executorServiceIcons = Executors.newFixedThreadPool(3, tFactory);
+  private ExecutorService executorServiceNames;
+  private ExecutorService executorServiceIcons;
   private Handler handler = new Handler(Looper.getMainLooper());
+  
+  private AtomicBoolean isShutdown = new AtomicBoolean(false);
+  private final Object executorLock = new Object();
 
   private Map<String, String> cacheAppName =
       Collections.synchronizedMap(
@@ -77,6 +82,19 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
     this.packageManager = activity.getPackageManager();
     mActivity = activity;
     setHasStableIds(true);
+    initExecutors();
+  }
+
+  private void initExecutors() {
+    synchronized (executorLock) {
+      if (executorServiceNames == null || executorServiceNames.isShutdown()) {
+        executorServiceNames = Executors.newFixedThreadPool(3, tFactory);
+      }
+      if (executorServiceIcons == null || executorServiceIcons.isShutdown()) {
+        executorServiceIcons = Executors.newFixedThreadPool(3, tFactory);
+      }
+      isShutdown.set(false);
+    }
   }
 
   @Override
@@ -97,9 +115,24 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
     } else {
       holder.setAppName(item.packageName, searchPattern);
       holder.imgIcon.setImageDrawable(null);
-      executorServiceIcons.submit(new GuiLoader(holder, item));
+      safeSubmitIcon(holder, item);
     }
-    holder.listitemview.setBackground(holder.listitemview.get(list,i));
+    holder.listitemview.setBackground(holder.listitemview.get(list, i));
+  }
+
+  private void safeSubmitIcon(ViewHolder holder, PackageInfo item) {
+    if (!isShutdown.get()) {
+      try {
+        executorServiceIcons.submit(new GuiLoader(holder, item));
+      } catch (RejectedExecutionException e) {
+        initExecutors();
+        try {
+          executorServiceIcons.submit(new GuiLoader(holder, item));
+        } catch (RejectedExecutionException e2) {
+          e2.printStackTrace();
+        }
+      }
+    }
   }
 
   @Override
@@ -118,7 +151,23 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
 
   public void addItem(PackageInfo item) {
     namesToLoad++;
-    executorServiceNames.submit(new AppNameLoader(item));
+    
+    if (!isShutdown.get()) {
+      try {
+        executorServiceNames.submit(new AppNameLoader(item));
+      } catch (RejectedExecutionException e) {
+        initExecutors();
+        namesToLoad--;
+        try {
+          namesToLoad++;
+          executorServiceNames.submit(new AppNameLoader(item));
+        } catch (RejectedExecutionException e2) {
+          e2.printStackTrace();
+          namesToLoad--;
+        }
+      }
+    }
+    
     listOriginal.add(item);
     filterListByPattern();
     notifyItemInserted(list.size() - 1);
@@ -127,6 +176,7 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
   public void clearItems() {
     list.clear();
     listOriginal.clear();
+    namesToLoad = 0;
     notifyDataSetChanged();
   }
 
@@ -184,13 +234,25 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
     notifyDataSetChanged();
   }
 
+  public void shutdownExecutors() {
+    isShutdown.set(true);
+    synchronized (executorLock) {
+      if (executorServiceNames != null && !executorServiceNames.isShutdown()) {
+        executorServiceNames.shutdownNow();
+      }
+      if (executorServiceIcons != null && !executorServiceIcons.isShutdown()) {
+        executorServiceIcons.shutdownNow();
+      }
+    }
+    handler.removeCallbacksAndMessages(null);
+  }
+
   class ViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
     ImageView imgIcon;
     private ApkListAdapter adapter;
     private TextView txtPackageName;
     private TextView txtAppName;
     private ListItemView listitemview;
-    
 
     public ViewHolder(View v, ApkListAdapter adapter) {
       super(v);
@@ -201,7 +263,6 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
       listitemview = v.findViewById(R.id.listitemview);
       v.setOnClickListener(this);
 
-      // انیمیشن کلیک
       v.setOnTouchListener(
           (view, event) -> {
             switch (event.getAction()) {
@@ -324,12 +385,10 @@ public class ApkListAdapter extends RecyclerView.Adapter<ApkListAdapter.ViewHold
         handler.post(
             () -> {
               namesToLoad--;
-              if (namesToLoad == 0) {
-                executorServiceNames.shutdown();
-              }
             });
       } catch (Exception e) {
         e.printStackTrace();
+        handler.post(() -> namesToLoad--);
       }
     }
   }

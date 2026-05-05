@@ -107,6 +107,12 @@ public class IdeEditor extends CodeEditor implements IEditor {
     setBracketHighlightEnabled(true);
     setBracketHighlightColor(0xFFFF0000);
     detectRegex();
+//    setDividerGradientColors(
+//        Color.parseColor("#ff7200"),
+//        Color.parseColor("#ff9017"),
+//        Color.parseColor("#ff1007"),
+//        Color.CYAN);
+//
     return this;
   }
 
@@ -150,7 +156,7 @@ public class IdeEditor extends CodeEditor implements IEditor {
       }
     }
   }
-  
+
   void handleDoubleClick(DoubleClickEvent db) {
     try {
       int clickIndex = db.getIndex();

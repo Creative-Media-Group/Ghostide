@@ -47,42 +47,51 @@ public class MultiSelectionActionView extends MaterialCardView {
   }
 
   private void init(Context context) {
-    bind = MultiSelectionActionsBinding.inflate(LayoutInflater.from(context), this, true);
+    bind = MultiSelectionActionsBinding.inflate(LayoutInflater.from(context), this, false);
     setupActionViews();
     setCardBackgroundColor(null);
     setStrokeWidth(0);
     setStrokeColor(null);
-    
-    bind.btnClose.setOnClickListener(v -> {
-        if (actionClickListener != null) {
+    removeAllViews();
+    if (bind != null) addView(bind.getRoot());
+
+    bind.btnClose.setOnClickListener(
+        v -> {
+          if (actionClickListener != null) {
             actionClickListener.onCloseClick();
-        }
-    });
+          }
+          setVisibility(GONE);
+        });
 
-    bind.checkboxSelectAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
-        if (actionClickListener != null) actionClickListener.onSelectAllClick(isChecked);
-    });
+    bind.checkboxSelectAll.setOnCheckedChangeListener(
+        (buttonView, isChecked) -> {
+          if (actionClickListener != null) actionClickListener.onSelectAllClick(isChecked);
+        });
 
-    bind.actionCopy.setOnClickListener(v -> {
-        if (actionClickListener != null)
+    bind.actionCopy.setOnClickListener(
+        v -> {
+          if (actionClickListener != null)
             actionClickListener.onActionClick(MultiSelectionAction.COPY);
-    });
+        });
 
-    bind.actionMove.setOnClickListener(v -> {
-        if (actionClickListener != null)
+    bind.actionMove.setOnClickListener(
+        v -> {
+          if (actionClickListener != null)
             actionClickListener.onActionClick(MultiSelectionAction.MOVE);
-    });
+        });
 
-    bind.actionDelete.setOnClickListener(v -> {
-        if (actionClickListener != null)
+    bind.actionDelete.setOnClickListener(
+        v -> {
+          if (actionClickListener != null)
             actionClickListener.onActionClick(MultiSelectionAction.DELETE);
-    });
+        });
 
-    bind.actionMore.setOnClickListener(v -> {
-        if (actionClickListener != null)
+    bind.actionMore.setOnClickListener(
+        v -> {
+          if (actionClickListener != null)
             actionClickListener.onActionClick(MultiSelectionAction.MORE);
-    });
-}
+        });
+  }
 
   private void setupActionViews() {
     bind.ivCopy.setImageResource(R.drawable.ic_copy_black_24px);

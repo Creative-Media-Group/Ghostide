@@ -7,12 +7,13 @@ import android.graphics.Path;
 public class DefaultValues {
 
   public static final int PATH_FILL_COLOR = Color.WHITE;
-  public static final int PATH_FILL_COLOR_BLACK = Color.BLACK;
+  public static final int PATH_FILL_COLOR_BLACK = Color.WHITE;
   public static final int PATH_FILL_COLOR_WHITE = Color.WHITE;
   public static final int PATH_STROKE_COLOR = Color.TRANSPARENT;
   public static final float PATH_STROKE_WIDTH = 0.0f;
   public static final float PATH_STROKE_ALPHA = 1.0f;
   public static final float PATH_FILL_ALPHA = 1.0f;
+  
   public static final Paint.Cap PATH_STROKE_LINE_CAP = Paint.Cap.BUTT;
   public static final Paint.Join PATH_STROKE_LINE_JOIN = Paint.Join.ROUND;
   public static final float PATH_STROKE_MITER_LIMIT = 4.0f;

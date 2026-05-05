@@ -120,6 +120,14 @@ public class PreferenceSwitchGroup extends RelativeLayout implements View.OnClic
     binding.preferenceDescription.setText(value);
   }
 
+  public String getDescriptionByString() {
+    return binding.preferenceDescription.getText().toString();
+  }
+
+  public String getTitleByString() {
+    return binding.preferenceName.getText().toString();
+  }
+
   public void setTitle(String value) {
     binding.preferenceName.setText(value);
   }

@@ -669,12 +669,79 @@ public abstract class XmlLayoutlInflater implements UndoManager.UndoRedoListener
         ((ViewGroup) view).setClipToPadding(false);
       }
       view.setFocusable(false);
-      if (view.getClass() == TextView.class || view.getClass() == Button.class) {
-        ((TextView) view).setText(view.getClass().getSimpleName());
-      }
     }
 
     String className = view.getClass().getName();
+
+    // ====== راه‌حل جامع: تنظیم متن برای همه‌ی TextViewها قبل از هر کاری ======
+    if (view instanceof TextView) {
+      TextView tv = (TextView) view;
+      try {
+        // اگر متن null یا خالیه، یه متن پیش‌فرض بذار
+        CharSequence text = tv.getText();
+        if (text == null || text.length() == 0) {
+          // برای Buttonها
+          if (view instanceof Button) {
+            tv.setText("Button");
+          }
+          // برای Switch
+          else if (className.contains("Switch") || className.contains("switch")) {
+            tv.setText("Switch");
+            // برای MaterialSwitch حتماً textOn/textOff هم تنظیم کن
+            try {
+              if (view instanceof android.widget.Switch) {
+                android.widget.Switch sw = (android.widget.Switch) view;
+                if (sw.getTextOn() == null || sw.getTextOn().length() == 0) {
+                  sw.setTextOn("ON");
+                }
+                if (sw.getTextOff() == null || sw.getTextOff().length() == 0) {
+                  sw.setTextOff("OFF");
+                }
+              }
+            } catch (Throwable ignored) {
+            }
+          }
+          // برای CheckBox
+          else if (className.contains("CheckBox") || className.contains("checkbox")) {
+            tv.setText("CheckBox");
+          }
+          // برای RadioButton
+          else if (className.contains("RadioButton") || className.contains("radio")) {
+            tv.setText("RadioButton");
+          }
+          // برای ToggleButton
+          else if (className.contains("Toggle")) {
+            tv.setText("ToggleButton");
+            try {
+              if (view instanceof ToggleButton) {
+                ToggleButton tb = (ToggleButton) view;
+                if (tb.getTextOn() == null || tb.getTextOn().length() == 0) {
+                  tb.setTextOn("ON");
+                }
+                if (tb.getTextOff() == null || tb.getTextOff().length() == 0) {
+                  tb.setTextOff("OFF");
+                }
+              }
+            } catch (Throwable ignored) {
+            }
+          }
+          // برای EditText
+          else if (className.contains("EditText") || className.contains("edit")) {
+            tv.setHint("Enter text...");
+          }
+          // برای بقیه TextViewها
+          else {
+            tv.setText("TextView");
+          }
+        }
+      } catch (Throwable t) {
+        // اگر بازم خطا داد، یه متن خالی بذار
+        try {
+          tv.setText("");
+        } catch (Throwable ignored) {
+        }
+      }
+    }
 
     // ====== Button ======
     if (className.equals("android.widget.Button")
@@ -698,6 +765,7 @@ public abstract class XmlLayoutlInflater implements UndoManager.UndoRedoListener
       } catch (Throwable ignored) {
       }
     }
+
     // ====== TextView ======
     if (className.equals("android.widget.TextView")
         || className.equals("androidx.appcompat.widget.AppCompatTextView")
@@ -969,6 +1037,51 @@ public abstract class XmlLayoutlInflater implements UndoManager.UndoRedoListener
     if (className.equals("com.google.android.material.button.MaterialButtonToggleGroup")) {
       try {
         view.setMinimumHeight((int) (48 * context.getResources().getDisplayMetrics().density));
+      } catch (Throwable ignored) {
+      }
+    }
+
+    // ====== Switch (دوباره چک می‌کنیم برای اطمینان) ======
+    if (className.equals("android.widget.Switch")
+        || className.equals("androidx.appcompat.widget.SwitchCompat")
+        || className.equals("com.google.android.material.materialswitch.MaterialSwitch")) {
+      try {
+        if (view instanceof TextView) {
+          TextView tv = (TextView) view;
+          if (tv.getText() == null || tv.getText().length() == 0) {
+            tv.setText("Switch");
+          }
+        }
+      } catch (Throwable ignored) {
+      }
+    }
+
+    // ====== CheckBox (دوباره چک می‌کنیم برای اطمینان) ======
+    if (className.equals("android.widget.CheckBox")
+        || className.equals("androidx.appcompat.widget.AppCompatCheckBox")
+        || className.equals("com.google.android.material.checkbox.MaterialCheckBox")) {
+      try {
+        if (view instanceof TextView) {
+          TextView tv = (TextView) view;
+          if (tv.getText() == null || tv.getText().length() == 0) {
+            tv.setText("CheckBox");
+          }
+        }
+      } catch (Throwable ignored) {
+      }
+    }
+
+    // ====== RadioButton (دوباره چک می‌کنیم برای اطمینان) ======
+    if (className.equals("android.widget.RadioButton")
+        || className.equals("androidx.appcompat.widget.AppCompatRadioButton")
+        || className.equals("com.google.android.material.radiobutton.MaterialRadioButton")) {
+      try {
+        if (view instanceof TextView) {
+          TextView tv = (TextView) view;
+          if (tv.getText() == null || tv.getText().length() == 0) {
+            tv.setText("RadioButton");
+          }
+        }
       } catch (Throwable ignored) {
       }
     }
@@ -1248,10 +1361,14 @@ public abstract class XmlLayoutlInflater implements UndoManager.UndoRedoListener
   @Nullable
   private View inflateView(Node node, @NonNull String elementName) {
     if ("View".equals(elementName) || "view".equals(elementName)) {
-      return new View(context);
+      View view = new View(context);
+      configureView(view, editMode);
+      return view;
     }
     if (elementName.equals("include") || elementName.equals("merge")) {
-      return new IncludeLayout(context);
+      View view = new IncludeLayout(context);
+      configureView(view, editMode);
+      return view;
     }
     if (!elementName.contains(".")) {
       elementName = "android.widget." + elementName;
@@ -1260,23 +1377,26 @@ public abstract class XmlLayoutlInflater implements UndoManager.UndoRedoListener
     final String baseStyle = finder.getBaseStyle(getStyle((Element) node));
     if (baseStyle != null && baseStyle.startsWith("@android:style/")) {
       try {
-        return (View)
-            Class.forName(elementName)
-                .getConstructor(Context.class, AttributeSet.class, Integer.TYPE)
-                .newInstance(
-                    context,
-                    null,
-                    Integer.valueOf(
-                        ((Integer)
-                                R.attr
-                                    .class
-                                    .getField(
-                                        "Android_"
-                                            + baseStyle
-                                                .substring("@android:style/".length())
-                                                .replace(".", "_"))
-                                    .get(null))
-                            .intValue()));
+        View view =
+            (View)
+                Class.forName(elementName)
+                    .getConstructor(Context.class, AttributeSet.class, Integer.TYPE)
+                    .newInstance(
+                        context,
+                        null,
+                        Integer.valueOf(
+                            ((Integer)
+                                    R.attr
+                                        .class
+                                        .getField(
+                                            "Android_"
+                                                + baseStyle
+                                                    .substring("@android:style/".length())
+                                                    .replace(".", "_"))
+                                        .get(null))
+                                .intValue()));
+        configureView(view, editMode);
+        return view;
       } catch (Throwable th) {
         th.printStackTrace();
       }
@@ -1284,39 +1404,40 @@ public abstract class XmlLayoutlInflater implements UndoManager.UndoRedoListener
 
     if (baseStyle != null && baseStyle.startsWith("?android:attr/")) {
       try {
-        return (View)
-            Class.forName(elementName)
-                .getConstructor(Context.class, AttributeSet.class, Integer.TYPE)
-                .newInstance(
-                    context,
-                    null,
-                    R.attr
-                        .class
-                        .getField(baseStyle.substring("?android:attr/".length()))
-                        .get(null));
+        View view =
+            (View)
+                Class.forName(elementName)
+                    .getConstructor(Context.class, AttributeSet.class, Integer.TYPE)
+                    .newInstance(
+                        context,
+                        null,
+                        R.attr
+                            .class
+                            .getField(baseStyle.substring("?android:attr/".length()))
+                            .get(null));
+        configureView(view, editMode);
+        return view;
       } catch (Throwable th) {
         th.printStackTrace();
       }
     }
 
     try {
-      return (View)
-          Class.forName(elementName)
-              .getConstructor(Context.class, AttributeSet.class, Integer.TYPE)
-              .newInstance(context, null, 0);
+      View view =
+          (View)
+              Class.forName(elementName)
+                  .getConstructor(Context.class, AttributeSet.class)
+                  .newInstance(context, null);
+      configureView(view, editMode);
+      return view;
     } catch (Throwable th) {
     }
 
     try {
-      return (View)
-          Class.forName(elementName)
-              .getConstructor(Context.class, AttributeSet.class)
-              .newInstance(context, null);
-    } catch (Throwable th) {
-    }
-
-    try {
-      return (View) Class.forName(elementName).getConstructor(Context.class).newInstance(context);
+      View view =
+          (View) Class.forName(elementName).getConstructor(Context.class).newInstance(context);
+      configureView(view, editMode);
+      return view;
     } catch (Throwable th) {
       th.printStackTrace();
       return null;

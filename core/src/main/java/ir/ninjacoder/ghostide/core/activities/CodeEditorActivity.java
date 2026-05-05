@@ -36,7 +36,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
-
+import ir.ninjacoder.ghostide.core.config.tab.TabLayoutIcon;
 import com.airbnb.lottie.LottieAnimationView;
 import com.airbnb.lottie.LottieProperty;
 import com.airbnb.lottie.SimpleColorFilter;
@@ -126,7 +126,7 @@ public class CodeEditorActivity extends BaseCompat
   private double ic = 1;
   private ArrayList<CodeEditorModel> tabsList = new ArrayList<>();
   private ArrayList<HashMap<String, Object>> staticSymbiolPiare = new ArrayList<>();
-
+  private TabLayoutIcon iconLoader;
   private LinearLayout multytab;
   private LinearLayout newLayoutSymbolBar;
   private LinearLayout CustomToolbar;
@@ -404,17 +404,16 @@ public class CodeEditorActivity extends BaseCompat
     }
   }
 
-  private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String filePath) {
+private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String filePath) {
     View tabView = getLayoutInflater().inflate(R.layout.tab_custom_layout, null);
     LottieAnimationView animationView = tabView.findViewById(R.id.animation_view);
     TextView textView = tabView.findViewById(R.id.text_view);
     ImageView iconTab = tabView.findViewById(R.id.icontab);
 
     if (filePath != null && !filePath.isEmpty()) {
-      var iconPatchHelper = new FileIconHelper(filePath);
-      if (iconPatchHelper != null) {
-        iconPatchHelper.setDynamicFolderEnabled(false);
-        iconPatchHelper.bindIcon(iconTab);
+      iconLoader = new TabLayoutIcon(filePath, iconTab);
+      if (iconLoader != null) {
+        iconLoader.bindIconManager();
       }
     }
 
@@ -441,7 +440,6 @@ public class CodeEditorActivity extends BaseCompat
     tab.setCustomView(tabView);
     return tab;
   }
-
   private void setupTabListeners() {
     tablayouteditor.addOnTabSelectedListener(
         new TabLayout.OnTabSelectedListener() {
@@ -767,8 +765,14 @@ public class CodeEditorActivity extends BaseCompat
               break;
             case 3:
               saveCurrentFile();
+              if (iconLoader != null) {
+                iconLoader.reloadIcon();
+              }
               break;
             case 4:
+              if (iconLoader != null) {
+                iconLoader.reloadIcon();
+              }
               saveAllFilesWithConfirmation();
               break;
             case 5:

@@ -12,21 +12,16 @@ import java.util.ArrayList;
 public class VectorModel {
 
   private String name;
-
   private float width, height;
-
   private float alpha = 1.0f;
-
   private boolean autoMirrored = false;
-
   private int tint = Color.TRANSPARENT;
   private TintMode tintMode = TintMode.SCR_IN;
-
   private float viewportWidth, viewportHeight;
-
   private ArrayList<GroupModel> groupModels;
   private ArrayList<PathModel> pathModels;
   private ArrayList<ClipPathModel> clipPathModels;
+  private ArrayList<ShapeModel> shapeModels;
 
   private Path fullpath;
 
@@ -36,12 +31,18 @@ public class VectorModel {
     groupModels = new ArrayList<>();
     pathModels = new ArrayList<>();
     clipPathModels = new ArrayList<>();
+    shapeModels = new ArrayList<>();
     fullpath = new Path();
   }
 
   public void drawPaths(Canvas canvas, float offsetX, float offsetY, float scaleX, float scaleY) {
     for (ClipPathModel clipPathModel : clipPathModels) {
       canvas.clipPath(clipPathModel.getScaledAndOffsetPath(offsetX, offsetY, scaleX, scaleY));
+    }
+    for (ShapeModel shapeModel : shapeModels) {
+      canvas.drawPath(
+          shapeModel.getScaledAndOffsetPath(offsetX, offsetY, scaleX, scaleY),
+          shapeModel.getPaint());
     }
     for (GroupModel groupModel : groupModels) {
       groupModel.drawPaths(canvas, offsetX, offsetY, scaleX, scaleY);
@@ -68,6 +69,9 @@ public class VectorModel {
     for (ClipPathModel clipPathModel : clipPathModels) {
       canvas.clipPath(clipPathModel.getPath());
     }
+    for (ShapeModel shapeModel : shapeModels) {
+      shapeModel.draw(canvas);
+    }
     for (GroupModel groupModel : groupModels) {
       groupModel.drawPaths(canvas);
     }
@@ -93,6 +97,9 @@ public class VectorModel {
     }
     for (ClipPathModel clipPathModel : clipPathModels) {
       clipPathModel.transform(scaleMatrix);
+    }
+    for (ShapeModel shapeModel : shapeModels) {
+      shapeModel.transform(scaleMatrix);
     }
   }
 
@@ -133,6 +140,14 @@ public class VectorModel {
 
   public ArrayList<ClipPathModel> getClipPathModels() {
     return clipPathModels;
+  }
+
+  public void addShapeModel(ShapeModel shapeModel) {
+    shapeModels.add(shapeModel);
+  }
+
+  public ArrayList<ShapeModel> getShapeModels() {
+    return shapeModels;
   }
 
   public Path getFullpath() {

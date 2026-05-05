@@ -63,7 +63,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.Px;
 import androidx.annotation.RequiresApi;
-
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import io.github.rosemoe.sora.widget.icon.IconSpanManager;
@@ -315,7 +316,7 @@ public class CodeEditor extends View
   private Matrix mMatrix;
   private Rect mViewRect;
   private EditorColorScheme mColors;
-  private String mLnTip = "Line:";
+  private String mLnTip = "L:";
   private EditorLanguage mLanguage;
   private long mLastMakeVisible = 0;
   private EditorAutoCompleteWindow mCompletionWindow;
@@ -345,7 +346,7 @@ public class CodeEditor extends View
   private Timer timer = new Timer();
   private DirectAccessProps mProps;
   private CommentHelper helper;
-
+  private boolean mLineNumberRelative = false;
   private OnKeyboardOperation enters;
   private boolean mHardwareAccAllowed;
   private File mCurrentFile;
@@ -397,6 +398,8 @@ public class CodeEditor extends View
   private int miniMapCurrentLine = 0;
   private float miniMapInfoX = 0, miniMapInfoY = 0;
   private boolean isHoldingMiniMap = false;
+  private int[] mIndentBlockColors = null;
+  private boolean mIndentBlockGradientEnabled = false;
 
   public void addLineIcon(int lineNumber, int iconRes) {
     LineIcon lineIcon = new LineIcon(iconRes, lineNumber);
@@ -1542,6 +1545,48 @@ public class CodeEditor extends View
       invalidate();
     }
   }
+/**
+ * Gets the syntax highlight color for the text at the cursor position,
+ * analyzed using the provided language's code analyzer.
+ * 
+ * <p>Creates a temporary {@link TextAnalyzer} from the given language,
+ * analyzes the full editor text, and extracts the primary non-default
+ * foreground color from the span at the cursor's current line.
+ * 
+ * <p>Behavior matches minimap line coloring logic, but with a 
+ * caller-provided language instead of the editor's own language.
+ *
+ * @param lang The language to use for syntax analysis
+ * @return ARGB color int of the token at cursor position
+ */
+public int getSyntaxColor(EditorLanguage lang) {
+    int line = mCursor.getLeftLine();
+    
+    if (mText == null || line < 0 || line >= getLineCount()) {
+        return mColors.getColor(EditorColorScheme.TEXT_NORMAL);
+    }
+    
+    TextAnalyzer analyzer = new TextAnalyzer(lang.getAnalyzer());
+    analyzer.analyze(mText);
+    
+    List<List<Span>> spanMap = analyzer.getResult().getSpanMap();
+    List<Span> spans = (line < spanMap.size()) ? spanMap.get(line) : null;
+    
+    if (spans != null && !spans.isEmpty()) {
+        for (Span span : spans) {
+            int colorId = span.getForegroundColorId();
+            if (colorId != 0 && colorId != EditorColorScheme.TEXT_NORMAL) {
+                return mColors.getColor(colorId);
+            }
+        }
+    }
+    
+    if (mText.getColumnCount(line) == 0) {
+        return mColors.getColor(EditorColorScheme.LINE_NUMBER);
+    }
+    
+    return mColors.getColor(EditorColorScheme.TEXT_NORMAL);
+}
 
   private void detectLinks() {
     if (!mLinkDetectionEnabled || mText == null) return;
@@ -1863,6 +1908,7 @@ public class CodeEditor extends View
     setEditorLanguage(null);
     setText(null);
     setTabWidth(2);
+    setLineNumberRelative(true);
     setHighlightCurrentLine(true);
     setAutoIndentEnabled(true);
     setAutoCompletionEnabled(true);
@@ -1870,7 +1916,7 @@ public class CodeEditor extends View
     setHighlightCurrentBlock(true);
     setHighlightSelectedText(false);
     setDisplayLnPanel(true);
-    setOverScrollEnabled(false);
+    setOverScrollEnabled(true);
     setHorizontalScrollBarEnabled(true);
     setFirstLineNumberAlwaysVisible(true);
     setSymbolCompletionEnabled(true);
@@ -2295,6 +2341,46 @@ public class CodeEditor extends View
   @NonNull
   public EditorLanguage getEditorLanguage() {
     return mLanguage;
+  }
+
+  /**
+   * Enable or disable relative line numbering mode.
+   *
+   * <p>In relative mode, line numbers show the distance from the current cursor line instead of
+   * absolute line numbers. The current line always displays its absolute number.
+   *
+   * <p>Example with cursor at line 3:
+   *
+   * <pre>
+   *   Absolute:    Relative:
+   *   1 | code     2 | code
+   *   2 | code     1 | code
+   *   3 | code     3 | code (current)
+   *   4 | code     1 | code
+   *   5 | code     2 | code
+   * </pre>
+   *
+   * <p>Relative lines are drawn with reduced opacity to visually distinguish them. Disabled by
+   * default.
+   *
+   * @param relative true for relative numbering, false for absolute
+   * @see #isLineNumberRelative()
+   */
+  public void setLineNumberRelative(boolean relative) {
+    if (mLineNumberRelative != relative) {
+      mLineNumberRelative = relative;
+      invalidate();
+    }
+  }
+
+  /**
+   * Check if relative line numbering is enabled.
+   *
+   * @return true if relative mode is active, false for absolute mode
+   * @see #setLineNumberRelative(boolean)
+   */
+  public boolean isLineNumberRelative() {
+    return mLineNumberRelative;
   }
 
   /**
@@ -4648,6 +4734,44 @@ public class CodeEditor extends View
       postInvalidate();
     }
   }
+  /**
+   * Set gradient colors for indent block lines. When enabled, indent lines will be drawn with a
+   * vertical LinearGradient instead of a solid color.
+   *
+   * <p>The gradient goes from top to bottom of each block line.
+   *
+   * @param colors Array of ARGB colors for the gradient (e.g., 0xFFFF0000 for red). Must contain at
+   *     least 2 colors for the gradient to work. Pass null or empty array to disable gradient and
+   *     use default solid color.
+   *     <p>Example usage:
+   *     <pre>
+   * // Enable rainbow gradient
+   * editor.setIndentBlockArgb(
+   *     0xFFFF0000, // Red
+   *     0xFFFF7F00, // Orange
+   *     0xFFFFFF00, // Yellow
+   *     0xFF00FF00, // Green
+   *     0xFF0000FF, // Blue
+   *     0xFF8B00FF  // Violet
+   * );
+   *
+   * // Disable gradient (back to default)
+   * editor.setIndentBlockArgb();
+   * </pre>
+   *
+   * @see #setBlockLineEnabled(boolean)
+   * @see #setBlockLineWidth(float)
+   */
+  public void setIndentBlockArgb(int... colors) {
+    if (colors == null || colors.length == 0) {
+      mIndentBlockGradientEnabled = false;
+      mIndentBlockColors = null;
+    } else {
+      mIndentBlockGradientEnabled = true;
+      mIndentBlockColors = colors;
+    }
+    invalidate();
+  }
 
   /**
    * Draw code block lines on screen
@@ -4660,8 +4784,6 @@ public class CodeEditor extends View
     if (blocks == null || blocks.isEmpty()) {
       return;
     }
-
-    RainbowBracketHelper rainbowHelper = new RainbowBracketHelper("");
 
     int first = getFirstVisibleRow();
     int last = getLastVisibleRow();
@@ -4706,20 +4828,34 @@ public class CodeEditor extends View
           mRect.left = centerX - mDpUnit * mBlockLineWidth / 2;
           mRect.right = centerX + mDpUnit * mBlockLineWidth / 2;
 
-          int blockColor;
-          if (curr == cursorIdx) {
-            blockColor = EditorColorScheme.BLOCK_LINE_CURRENT;
-          } else if (rainbowHelper.isRgbEn()) {
-            int nestingLevel = rainbowHelper.calculateNestingLevel(block, blocks);
-            blockColor = rainbowHelper.getColorForLevel(nestingLevel);
+          if (mIndentBlockGradientEnabled
+              && mIndentBlockColors != null
+              && mIndentBlockColors.length >= 2) {
+            Paint gradientPaint = new Paint();
+            gradientPaint.setAntiAlias(true);
+
+            LinearGradient gradient =
+                new LinearGradient(
+                    mRect.left,
+                    mRect.top,
+                    mRect.left,
+                    mRect.bottom,
+                    mIndentBlockColors,
+                    null,
+                    Shader.TileMode.CLAMP);
+
+            gradientPaint.setShader(gradient);
+            canvas.drawRect(mRect, gradientPaint);
           } else {
-            blockColor = EditorColorScheme.BLOCK_LINE;
+
+            if (curr == cursorIdx) {
+              drawColor(canvas, mColors.getColor(EditorColorScheme.BLOCK_LINE_CURRENT), mRect);
+            } else {
+              drawColor(canvas, mColors.getColor(EditorColorScheme.BLOCK_LINE), mRect);
+            }
           }
 
-          drawColor(canvas, mColors.getColor(blockColor), mRect);
-
-          if (curr == cursorIdx) {
-
+          if (curr == cursorIdx && !mIndentBlockGradientEnabled) {
             boolean oldFakeBold = mPaint.isFakeBoldText();
             float oldStrokeWidth = mPaint.getStrokeWidth();
             mPaint.setFakeBoldText(true);
@@ -4749,10 +4885,9 @@ public class CodeEditor extends View
             mRect.left = endLeft;
             mRect.right = endRight;
             canvas.drawRoundRect(mRect, radius, radius, mPaint);
+
             mPaint.setFakeBoldText(oldFakeBold);
             mPaint.setStrokeWidth(oldStrokeWidth);
-          } else {
-
           }
 
         } catch (IndexOutOfBoundsException e) {
@@ -4880,11 +5015,15 @@ public class CodeEditor extends View
   }
 
   /**
-   * Draw line number panel
+   * Draw line number for the given row. Supports both absolute and relative numbering modes. Also
+   * draws line icons if present.
    *
-   * @param canvas Canvas to draw
-   * @param centerY The center y on screen for the panel
-   * @param rightX The right x on screen for the panel
+   * @param canvas Canvas to draw on
+   * @param line Absolute line index (0-based)
+   * @param row Row index on screen
+   * @param offsetX X offset for line number background
+   * @param width Width of line number area
+   * @param color Default color for line numbers
    */
   protected void drawLineNumber(
       Canvas canvas, int line, int row, float offsetX, float width, int color) {
@@ -4896,33 +5035,51 @@ public class CodeEditor extends View
     if (mPaintOther.getTextAlign() != mLineNumberAlign) {
       mPaintOther.setTextAlign(mLineNumberAlign);
     }
-    mPaintOther.setColor(color);
 
+    var buffer = TemporaryCharBuffer.obtain(20);
+    int displayNumber;
+    int numberLength;
+    if (mLineNumberRelative && !mCursor.isSelected()) {
+      int currentLine = mCursor.getLeftLine();
+
+      if (line == currentLine) {
+        displayNumber = line + 1;
+        mPaintOther.setColor(color);
+      } else {
+        displayNumber = Math.abs(line - currentLine);
+        int alpha = 180;
+        int dimmedColor = (color & 0x00FFFFFF) | (alpha << 24);
+        mPaintOther.setColor(dimmedColor);
+      }
+    } else {
+      // Absolute mode: show actual line number
+      displayNumber = line + 1;
+      mPaintOther.setColor(color);
+    }
+
+    numberLength = stringSize(displayNumber);
+    Numbers.getChars(displayNumber, numberLength, buffer);
     float y =
         (getRowBottom(row) + getRowTop(row)) / 2f
             - (mLineNumberMetrics.descent - mLineNumberMetrics.ascent) / 2f
             - mLineNumberMetrics.ascent
             - getOffsetY();
 
-    var buffer = TemporaryCharBuffer.obtain(20);
-    line++;
-    int i = stringSize(line);
-    Numbers.getChars(line, i, buffer);
-
     switch (mLineNumberAlign) {
       case LEFT:
-        canvas.drawText(buffer, 0, i, offsetX, y, mPaintOther);
+        canvas.drawText(buffer, 0, numberLength, offsetX, y, mPaintOther);
         break;
       case RIGHT:
-        canvas.drawText(buffer, 0, i, offsetX + width, y, mPaintOther);
+        canvas.drawText(buffer, 0, numberLength, offsetX + width, y, mPaintOther);
         break;
       case CENTER:
-        canvas.drawText(buffer, 0, i, offsetX + (width + mDividerMargin) / 2f, y, mPaintOther);
+        canvas.drawText(
+            buffer, 0, numberLength, offsetX + (width + mDividerMargin) / 2f, y, mPaintOther);
+        break;
     }
 
     for (LineIcon icon : lineIcons) {
       if (icon.lineNumber == line) {
-
         final float iconSizeFactor = 0.4f;
         int size = (int) (getRowHeight() * iconSizeFactor);
         int offsetToLeftTop = (int) (getRowHeight() * (1 - iconSizeFactor) / 2f);
@@ -4939,7 +5096,6 @@ public class CodeEditor extends View
         }
 
         if (bmp != null) {
-
           Bitmap scaledBmp = Bitmap.createScaledBitmap(bmp, size, size, true);
 
           if (icon.colorFilter != 0) {
@@ -4957,7 +5113,6 @@ public class CodeEditor extends View
 
             filteredBitmap.recycle();
           } else {
-
             Paint iconPaint = new Paint();
             iconPaint.setFilterBitmap(true);
             iconPaint.setDither(true);
@@ -5332,6 +5487,22 @@ public class CodeEditor extends View
    * @param offsetX End x of line number region
    * @param color Color to draw divider
    */
+  private int[] dividerGradientColors = null;
+
+  private float[] dividerGradientPositions = null;
+
+  public void setDividerGradientColors(int... colors) {
+    this.dividerGradientColors = colors;
+    this.dividerGradientPositions = null;
+    invalidate();
+  }
+
+  public void setDividerGradientColors(int[] colors, float[] positions) {
+    this.dividerGradientColors = colors;
+    this.dividerGradientPositions = positions;
+    invalidate();
+  }
+
   protected void drawDivider(Canvas canvas, float offsetX, int color) {
     boolean shadow = isLineNumberPinned() && !isWordwrap() && getOffsetX() > 0;
     float right = offsetX + mDividerWidth;
@@ -5339,6 +5510,7 @@ public class CodeEditor extends View
       return;
     }
     float left = Math.max(0f, offsetX);
+
     mRect.bottom = getHeight();
     mRect.top = 0;
     int offY = getOffsetY();
@@ -5348,12 +5520,34 @@ public class CodeEditor extends View
     }
     mRect.left = left;
     mRect.right = right;
+
     if (shadow) {
       canvas.save();
       canvas.clipRect(mRect.left, mRect.top, getWidth(), mRect.bottom);
       mPaint.setShadowLayer(Math.min(mDpUnit * 8, getOffsetX()), 0, 0, 0xFF281D1B);
     }
-    drawColor(canvas, color, mRect);
+
+    if (dividerGradientColors != null && dividerGradientColors.length >= 2) {
+
+      Paint gradientPaint = new Paint();
+      gradientPaint.setAntiAlias(true);
+
+      LinearGradient gradient =
+          new LinearGradient(
+              0,
+              mRect.top,
+              0,
+              mRect.bottom,
+              dividerGradientColors,
+              dividerGradientPositions,
+              Shader.TileMode.REPEAT);
+
+      gradientPaint.setShader(gradient);
+      canvas.drawRect(mRect, gradientPaint);
+    } else {
+      drawColor(canvas, color, mRect);
+    }
+
     if (shadow) {
       canvas.restore();
       mPaint.setShadowLayer(0, 0, 0, 0);
@@ -7393,9 +7587,11 @@ public class CodeEditor extends View
       res3 = mScaleDetector.onTouchEvent(event);
     }
     if (event.getAction() == MotionEvent.ACTION_UP) {
+
       mVerticalEdgeGlow.onRelease();
       mHorizontalGlow.onRelease();
       resetMiniMapHold();
+      
     }
     return (res3 || res2 || res);
   }
@@ -7732,13 +7928,14 @@ public class CodeEditor extends View
     }
   }
 
-  @Override
+    @Override
   public void computeScroll() {
     if (mEventHandler.getScroller().computeScrollOffset()) {
       invalidate();
     }
     postInvalidateOnAnimation();
   }
+
 
   @Override
   public void beforeReplace(Content content) {

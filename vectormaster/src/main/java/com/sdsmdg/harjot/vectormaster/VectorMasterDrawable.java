@@ -3,30 +3,29 @@ package com.sdsmdg.harjot.vectormaster;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.util.Log;
 
 import androidx.annotation.NonNull;
 
 import com.sdsmdg.harjot.vectormaster.models.ClipPathModel;
 import com.sdsmdg.harjot.vectormaster.models.GroupModel;
 import com.sdsmdg.harjot.vectormaster.models.PathModel;
+import com.sdsmdg.harjot.vectormaster.models.ShapeModel;
 import com.sdsmdg.harjot.vectormaster.models.VectorModel;
 import com.sdsmdg.harjot.vectormaster.utilities.Utils;
 
 import org.xmlpull.v1.XmlPullParser;
-import org.xmlpull.v1.XmlPullParserException;
 import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Stack;
 
@@ -34,6 +33,8 @@ public class VectorMasterDrawable extends Drawable {
 
   private String TAG = "VECTOR_MASTER";
   private VectorModel vectorModel;
+  private ShapeModel shapeModel;
+  private boolean isShape = false;
   private Context context;
   private Resources resources;
   private int resID = -1;
@@ -49,8 +50,6 @@ public class VectorMasterDrawable extends Drawable {
 
   private InputStream vectorStream;
   private File vectorFile;
-
-  //    private String projectPatch;
 
   public VectorMasterDrawable(Context context) {
     this.context = context;
@@ -98,94 +97,175 @@ public class VectorMasterDrawable extends Drawable {
   private void init() {
     try {
       resources = context.getResources();
-      buildVectorModel();
+
+      if (vectorFile != null) {
+        vectorStream = new FileInputStream(vectorFile);
+      }
+
+      XmlPullParser xpp;
+      if (vectorStream != null) {
+        XmlPullParserFactory parserFactory = XmlPullParserFactory.newInstance();
+        parserFactory.setNamespaceAware(true);
+        xpp = parserFactory.newPullParser();
+        xpp.setInput(vectorStream, "utf-8");
+      } else if (resID != -1) {
+        xpp = resources.getXml(resID);
+      } else {
+        return;
+      }
+
+      int event = xpp.getEventType();
+      while (event != XmlPullParser.END_DOCUMENT) {
+        if (event == XmlPullParser.START_TAG) {
+          String name = xpp.getName();
+          if ("vector".equals(name)) {
+            isVector = true;
+            isShape = false;
+            buildVectorModel(xpp);
+            return;
+          } else if ("shape".equals(name)) {
+            isVector = false;
+            isShape = true;
+            buildShape(xpp);
+            return;
+          }
+        }
+        event = xpp.next();
+      }
     } catch (Exception e) {
       e.printStackTrace();
     }
   }
 
-  private void buildVectorModel() {
+  private void buildShape(XmlPullParser parser) {
+    shapeModel = new ShapeModel();
 
-    if (vectorFile != null) {
-      try {
-        vectorStream = new FileInputStream(vectorFile);
-      } catch (FileNotFoundException e) {
-        e.printStackTrace();
+    try {
+      int event = parser.getEventType();
+
+      while (event != XmlPullParser.END_DOCUMENT) {
+        String name = parser.getName();
+
+        if (event == XmlPullParser.START_TAG) {
+          switch (name) {
+            case "solid":
+              String color = parser.getAttributeValue(null, "color");
+              if (color != null) {
+                shapeModel.setFillColor(Color.parseColor(color));
+              }
+              break;
+            case "stroke":
+              String strokeColor = parser.getAttributeValue(null, "color");
+              String strokeWidth = parser.getAttributeValue(null, "width");
+              if (strokeColor != null) {
+                shapeModel.setStrokeColor(Color.parseColor(strokeColor));
+              }
+              if (strokeWidth != null) {
+                shapeModel.setStrokeWidth(
+                    Float.parseFloat(strokeWidth.replace("dp", "").replace("dip", "")));
+              }
+              break;
+            case "corners":
+              String radius = parser.getAttributeValue(null, "radius");
+              String topLeftRadius = parser.getAttributeValue(null, "topLeftRadius");
+              String topRightRadius = parser.getAttributeValue(null, "topRightRadius");
+              String bottomLeftRadius = parser.getAttributeValue(null, "bottomLeftRadius");
+              String bottomRightRadius = parser.getAttributeValue(null, "bottomRightRadius");
+              if (radius != null) {
+                shapeModel.setCornerRadius(
+                    Float.parseFloat(radius.replace("dp", "").replace("dip", "")));
+              }
+              if (topLeftRadius != null) {
+                shapeModel.setTopLeftRadius(
+                    Float.parseFloat(topLeftRadius.replace("dp", "").replace("dip", "")));
+              }
+              if (topRightRadius != null) {
+                shapeModel.setTopRightRadius(
+                    Float.parseFloat(topRightRadius.replace("dp", "").replace("dip", "")));
+              }
+              if (bottomLeftRadius != null) {
+                shapeModel.setBottomLeftRadius(
+                    Float.parseFloat(bottomLeftRadius.replace("dp", "").replace("dip", "")));
+              }
+              if (bottomRightRadius != null) {
+                shapeModel.setBottomRightRadius(
+                    Float.parseFloat(bottomRightRadius.replace("dp", "").replace("dip", "")));
+              }
+              break;
+            case "size":
+              String w = parser.getAttributeValue(null, "width");
+              if (w != null) {
+                shapeModel.setWidth(Float.parseFloat(w.replace("dp", "").replace("dip", "")));
+              }
+              String h = parser.getAttributeValue(null, "height");
+              if (h != null) {
+                shapeModel.setHeight(Float.parseFloat(h.replace("dp", "").replace("dip", "")));
+              }
+              break;
+            case "padding":
+              break;
+          }
+        } else if (event == XmlPullParser.END_TAG && "shape".equals(name)) {
+          shapeModel.buildPath();
+          break;
+        }
+
+        event = parser.next();
       }
+    } catch (Exception e) {
+      e.printStackTrace();
     }
+  }
 
-    XmlPullParser xpp;
-    if (vectorStream != null) {
-      try {
-        XmlPullParserFactory parserFactory = XmlPullParserFactory.newInstance();
-        parserFactory.setNamespaceAware(true);
-        xpp = parserFactory.newPullParser();
-        xpp.setInput(vectorStream, "utf-8");
-      } catch (XmlPullParserException xml) {
-        Log.e(TAG, "Error from reading vector image");
-        xml.printStackTrace();
-        vectorModel = null;
-        return;
-      }
-
-    } else if (resID != -1) {
-      xpp = resources.getXml(resID);
-    } else {
-      vectorModel = null;
-      return;
-    }
-
+  private void buildVectorModel(XmlPullParser xpp) {
     int tempPosition;
     PathModel pathModel = new PathModel();
     vectorModel = new VectorModel();
     GroupModel groupModel = new GroupModel();
     ClipPathModel clipPathModel = new ClipPathModel();
+    ShapeModel shapeModelLocal = new ShapeModel();
     Stack<GroupModel> groupModelStack = new Stack<>();
 
     try {
-      int event = xpp.getEventType();
+      tempPosition = getAttrPosition(xpp, "viewportWidth");
+      vectorModel.setViewportWidth(
+          (tempPosition != -1)
+              ? Float.parseFloat(xpp.getAttributeValue(tempPosition))
+              : DefaultValues.VECTOR_VIEWPORT_WIDTH);
+
+      tempPosition = getAttrPosition(xpp, "viewportHeight");
+      vectorModel.setViewportHeight(
+          (tempPosition != -1)
+              ? Float.parseFloat(xpp.getAttributeValue(tempPosition))
+              : DefaultValues.VECTOR_VIEWPORT_HEIGHT);
+
+      tempPosition = getAttrPosition(xpp, "alpha");
+      vectorModel.setAlpha(
+          (tempPosition != -1)
+              ? Float.parseFloat(xpp.getAttributeValue(tempPosition))
+              : DefaultValues.VECTOR_ALPHA);
+
+      tempPosition = getAttrPosition(xpp, "name");
+      vectorModel.setName((tempPosition != -1) ? xpp.getAttributeValue(tempPosition) : null);
+
+      tempPosition = getAttrPosition(xpp, "width");
+      vectorModel.setWidth(
+          (tempPosition != -1)
+              ? Utils.getFloatFromDimensionString(xpp.getAttributeValue(tempPosition))
+              : DefaultValues.VECTOR_WIDTH);
+
+      tempPosition = getAttrPosition(xpp, "height");
+      vectorModel.setHeight(
+          (tempPosition != -1)
+              ? Utils.getFloatFromDimensionString(xpp.getAttributeValue(tempPosition))
+              : DefaultValues.VECTOR_HEIGHT);
+
+      int event = xpp.next();
       while (event != XmlPullParser.END_DOCUMENT) {
         String name = xpp.getName();
         switch (event) {
           case XmlPullParser.START_TAG:
             switch (name) {
-              case "vector":
-                isVector = true;
-
-                tempPosition = getAttrPosition(xpp, "viewportWidth");
-                vectorModel.setViewportWidth(
-                    (tempPosition != -1)
-                        ? Float.parseFloat(xpp.getAttributeValue(tempPosition))
-                        : DefaultValues.VECTOR_VIEWPORT_WIDTH);
-
-                tempPosition = getAttrPosition(xpp, "viewportHeight");
-                vectorModel.setViewportHeight(
-                    (tempPosition != -1)
-                        ? Float.parseFloat(xpp.getAttributeValue(tempPosition))
-                        : DefaultValues.VECTOR_VIEWPORT_HEIGHT);
-
-                tempPosition = getAttrPosition(xpp, "alpha");
-                vectorModel.setAlpha(
-                    (tempPosition != -1)
-                        ? Float.parseFloat(xpp.getAttributeValue(tempPosition))
-                        : DefaultValues.VECTOR_ALPHA);
-
-                tempPosition = getAttrPosition(xpp, "name");
-                vectorModel.setName(
-                    (tempPosition != -1) ? xpp.getAttributeValue(tempPosition) : null);
-
-                tempPosition = getAttrPosition(xpp, "width");
-                vectorModel.setWidth(
-                    (tempPosition != -1)
-                        ? Utils.getFloatFromDimensionString(xpp.getAttributeValue(tempPosition))
-                        : DefaultValues.VECTOR_WIDTH);
-
-                tempPosition = getAttrPosition(xpp, "height");
-                vectorModel.setHeight(
-                    (tempPosition != -1)
-                        ? Utils.getFloatFromDimensionString(xpp.getAttributeValue(tempPosition))
-                        : DefaultValues.VECTOR_HEIGHT);
-                break;
               case "path":
                 pathModel = new PathModel();
 
@@ -214,15 +294,9 @@ public class VectorMasterDrawable extends Drawable {
 
                 tempPosition = getAttrPosition(xpp, "pathData");
                 if (xpp.getAttributeValue(tempPosition).startsWith("@string/")) {
-                  //                                    Log.e("AttributeValue", "value = " +
-                  // xpp.getAttributeValue(tempPosition));
-                  //                                    pathModel.setPathData((tempPosition != -1) ?
-                  // Utils.getPatchDataFromStrings(projectPatch, xpp, tempPosition) : null);
                   pathModel.setPathData("0");
                   isVector = false;
                 } else {
-                  //                                    Log.e("AttributeValue", "value = " +
-                  // xpp.getAttributeValue(tempPosition));
                   pathModel.setPathData(
                       (tempPosition != -1) ? xpp.getAttributeValue(tempPosition) : null);
                 }
@@ -344,25 +418,20 @@ public class VectorMasterDrawable extends Drawable {
 
                 tempPosition = getAttrPosition(xpp, "pathData");
                 if (xpp.getAttributeValue(tempPosition).startsWith("@string/")) {
-                  //                                    Log.e("AttributeValue", "value = " +
-                  // xpp.getAttributeValue(tempPosition));
-                  //                                    clipPathModel.setPathData((tempPosition !=
-                  // -1) ? Utils.getPatchDataFromStrings(projectPatch, xpp, tempPosition) : null);
                   clipPathModel.setPathData("0");
                   isVector = false;
                 } else {
-                  Log.e("AttributeValue", "value = " + xpp.getAttributeValue(tempPosition));
                   clipPathModel.setPathData(
                       (tempPosition != -1) ? xpp.getAttributeValue(tempPosition) : null);
                 }
 
                 clipPathModel.buildPath(useLegacyParser);
                 break;
+              case "shape":
+                shapeModelLocal = new ShapeModel();
+                buildShapeModelFromVector(xpp, shapeModelLocal);
+                break;
             }
-            break;
-
-          case XmlPullParser.TEXT:
-            Log.i(TAG, "" + xpp.getText());
             break;
           case XmlPullParser.END_TAG:
             switch (name) {
@@ -381,6 +450,17 @@ public class VectorMasterDrawable extends Drawable {
                   groupModelStack.peek().addClipPathModel(clipPathModel);
                 }
                 break;
+              case "shape":
+                if (groupModelStack.size() == 0) {
+                  vectorModel.addShapeModel(shapeModelLocal);
+                } else {
+                  groupModelStack.peek().addShapeModel(shapeModelLocal);
+                }
+                shapeModelLocal.getPath();
+                if (shapeModelLocal.getPath() != null) {
+                  vectorModel.getFullpath().addPath(shapeModelLocal.getPath());
+                }
+                break;
               case "group":
                 GroupModel topGroupModel = groupModelStack.pop();
                 if (groupModelStack.size() == 0) {
@@ -393,13 +473,89 @@ public class VectorMasterDrawable extends Drawable {
                 break;
               case "vector":
                 vectorModel.buildTransformMatrices();
-                break;
+                return;
             }
             break;
         }
         event = xpp.next();
       }
-    } catch (XmlPullParserException | IOException e) {
+    } catch (Exception e) {
+      e.printStackTrace();
+    }
+  }
+
+  private void buildShapeModelFromVector(XmlPullParser parser, ShapeModel shapeModelLocal) {
+    try {
+      int event = parser.getEventType();
+
+      while (event != XmlPullParser.END_DOCUMENT) {
+        String name = parser.getName();
+
+        if (event == XmlPullParser.START_TAG) {
+          switch (name) {
+            case "solid":
+              String color = parser.getAttributeValue(null, "color");
+              if (color != null) {
+                shapeModelLocal.setFillColor(Color.parseColor(color));
+              }
+              break;
+            case "stroke":
+              String strokeColor = parser.getAttributeValue(null, "color");
+              String strokeWidth = parser.getAttributeValue(null, "width");
+              if (strokeColor != null) {
+                shapeModelLocal.setStrokeColor(Color.parseColor(strokeColor));
+              }
+              if (strokeWidth != null) {
+                shapeModelLocal.setStrokeWidth(
+                    Float.parseFloat(strokeWidth.replace("dp", "").replace("dip", "")));
+              }
+              break;
+            case "corners":
+              String radius = parser.getAttributeValue(null, "radius");
+              String topLeftRadius = parser.getAttributeValue(null, "topLeftRadius");
+              String topRightRadius = parser.getAttributeValue(null, "topRightRadius");
+              String bottomLeftRadius = parser.getAttributeValue(null, "bottomLeftRadius");
+              String bottomRightRadius = parser.getAttributeValue(null, "bottomRightRadius");
+              if (radius != null) {
+                shapeModelLocal.setCornerRadius(
+                    Float.parseFloat(radius.replace("dp", "").replace("dip", "")));
+              }
+              if (topLeftRadius != null) {
+                shapeModelLocal.setTopLeftRadius(
+                    Float.parseFloat(topLeftRadius.replace("dp", "").replace("dip", "")));
+              }
+              if (topRightRadius != null) {
+                shapeModelLocal.setTopRightRadius(
+                    Float.parseFloat(topRightRadius.replace("dp", "").replace("dip", "")));
+              }
+              if (bottomLeftRadius != null) {
+                shapeModelLocal.setBottomLeftRadius(
+                    Float.parseFloat(bottomLeftRadius.replace("dp", "").replace("dip", "")));
+              }
+              if (bottomRightRadius != null) {
+                shapeModelLocal.setBottomRightRadius(
+                    Float.parseFloat(bottomRightRadius.replace("dp", "").replace("dip", "")));
+              }
+              break;
+            case "size":
+              String w = parser.getAttributeValue(null, "width");
+              if (w != null) {
+                shapeModelLocal.setWidth(Float.parseFloat(w.replace("dp", "").replace("dip", "")));
+              }
+              String h = parser.getAttributeValue(null, "height");
+              if (h != null) {
+                shapeModelLocal.setHeight(Float.parseFloat(h.replace("dp", "").replace("dip", "")));
+              }
+              break;
+          }
+        } else if (event == XmlPullParser.END_TAG && "shape".equals(name)) {
+          shapeModelLocal.buildPath();
+          break;
+        }
+
+        event = parser.next();
+      }
+    } catch (Exception e) {
       e.printStackTrace();
     }
   }
@@ -413,52 +569,38 @@ public class VectorMasterDrawable extends Drawable {
     return -1;
   }
 
-  public int getResID() {
-    return resID;
-  }
-
-  public void setResID(int resID) {
-    this.resID = resID;
-    buildVectorModel();
-    scaleMatrix = null;
-  }
-
-  public void setInputStream(InputStream stream) {
-    this.vectorStream = stream;
-    buildVectorModel();
-    scaleMatrix = null;
-  }
-
-  public boolean isUseLegacyParser() {
-    return useLegacyParser;
-  }
-
-  public void setUseLegacyParser(boolean useLegacyParser) {
-    this.useLegacyParser = useLegacyParser;
-    buildVectorModel();
-    scaleMatrix = null;
-  }
-
   @Override
   protected void onBoundsChange(Rect bounds) {
     super.onBoundsChange(bounds);
 
     if (bounds.width() != 0 && bounds.height() != 0) {
-
       left = bounds.left;
       top = bounds.top;
-
       width = bounds.width();
       height = bounds.height();
 
-      buildScaleMatrix();
-      scaleAllPaths();
-      scaleAllStrokes();
+      if (isShape && shapeModel != null) {
+        shapeModel.setWidth(width);
+        shapeModel.setHeight(height);
+        shapeModel.buildPath();
+      } else if (vectorModel != null) {
+        buildScaleMatrix();
+        scaleAllPaths();
+        scaleAllStrokes();
+      }
     }
   }
 
   @Override
   public void draw(@NonNull Canvas canvas) {
+    if (isShape && shapeModel != null) {
+      canvas.save();
+      canvas.translate(left, top);
+      shapeModel.draw(canvas);
+      canvas.restore();
+      return;
+    }
+
     if (vectorModel == null) {
       return;
     }
@@ -466,7 +608,6 @@ public class VectorMasterDrawable extends Drawable {
     if (scaleMatrix == null) {
       int temp1 = Utils.dpToPx((int) vectorModel.getWidth());
       int temp2 = Utils.dpToPx((int) vectorModel.getHeight());
-
       setBounds(0, 0, temp1, temp2);
     }
 
@@ -484,7 +625,12 @@ public class VectorMasterDrawable extends Drawable {
 
   @Override
   public void setAlpha(int i) {
-    vectorModel.setAlpha(Utils.getAlphaFromInt(i));
+    if (vectorModel != null) {
+      vectorModel.setAlpha(Utils.getAlphaFromInt(i));
+    }
+    if (shapeModel != null) {
+      shapeModel.getPaint().setAlpha(i);
+    }
   }
 
   @Override
@@ -497,27 +643,35 @@ public class VectorMasterDrawable extends Drawable {
 
   @Override
   public int getIntrinsicWidth() {
-    return Utils.dpToPx((int) vectorModel.getWidth());
+    if (isShape && shapeModel != null) {
+      return (int) shapeModel.getWidth();
+    }
+    if (vectorModel != null) {
+      return Utils.dpToPx((int) vectorModel.getWidth());
+    }
+    return 100;
   }
 
   @Override
   public int getIntrinsicHeight() {
-    return Utils.dpToPx((int) vectorModel.getHeight());
+    if (isShape && shapeModel != null) {
+      return (int) shapeModel.getHeight();
+    }
+    if (vectorModel != null) {
+      return Utils.dpToPx((int) vectorModel.getHeight());
+    }
+    return 100;
   }
 
   private void buildScaleMatrix() {
     scaleMatrix = new Matrix();
-
     scaleMatrix.postTranslate(
         width / 2 - vectorModel.getViewportWidth() / 2,
         height / 2 - vectorModel.getViewportHeight() / 2);
-
     float widthRatio = width / vectorModel.getViewportWidth();
     float heightRatio = height / vectorModel.getViewportHeight();
     float ratio = Math.min(widthRatio, heightRatio);
-
     scaleRatio = ratio;
-
     scaleMatrix.postScale(ratio, ratio, width / 2, height / 2);
   }
 
@@ -538,44 +692,57 @@ public class VectorMasterDrawable extends Drawable {
   }
 
   public GroupModel getGroupModelByName(String name) {
-    GroupModel gModel;
+    if (vectorModel == null) return null;
     for (GroupModel groupModel : vectorModel.getGroupModels()) {
       if (Utils.isEqual(groupModel.getName(), name)) {
         return groupModel;
-      } else {
-        gModel = groupModel.getGroupModelByName(name);
-        if (gModel != null) return gModel;
       }
+      GroupModel gModel = groupModel.getGroupModelByName(name);
+      if (gModel != null) return gModel;
     }
     return null;
   }
 
   public PathModel getPathModelByName(String name) {
-    PathModel pModel = null;
+    if (vectorModel == null) return null;
     for (PathModel pathModel : vectorModel.getPathModels()) {
       if (Utils.isEqual(pathModel.getName(), name)) {
         return pathModel;
       }
     }
     for (GroupModel groupModel : vectorModel.getGroupModels()) {
-      pModel = groupModel.getPathModelByName(name);
-      if (pModel != null && Utils.isEqual(pModel.getName(), name)) return pModel;
+      PathModel pModel = groupModel.getPathModelByName(name);
+      if (pModel != null) return pModel;
     }
-    return pModel;
+    return null;
   }
 
   public ClipPathModel getClipPathModelByName(String name) {
-    ClipPathModel cModel = null;
+    if (vectorModel == null) return null;
     for (ClipPathModel clipPathModel : vectorModel.getClipPathModels()) {
       if (Utils.isEqual(clipPathModel.getName(), name)) {
         return clipPathModel;
       }
     }
     for (GroupModel groupModel : vectorModel.getGroupModels()) {
-      cModel = groupModel.getClipPathModelByName(name);
-      if (cModel != null && Utils.isEqual(cModel.getName(), name)) return cModel;
+      ClipPathModel cModel = groupModel.getClipPathModelByName(name);
+      if (cModel != null) return cModel;
     }
-    return cModel;
+    return null;
+  }
+
+  public ShapeModel getShapeModelByName(String name) {
+    if (vectorModel == null) return null;
+    for (ShapeModel shapeModel : vectorModel.getShapeModels()) {
+      if (Utils.isEqual(shapeModel.getName(), name)) {
+        return shapeModel;
+      }
+    }
+    for (GroupModel groupModel : vectorModel.getGroupModels()) {
+      ShapeModel sModel = groupModel.getShapeModelByName(name);
+      if (sModel != null) return sModel;
+    }
+    return null;
   }
 
   public void update() {
@@ -584,6 +751,10 @@ public class VectorMasterDrawable extends Drawable {
 
   public boolean isVector() {
     return isVector;
+  }
+
+  public boolean isShape() {
+    return isShape;
   }
 
   public float getScaleRatio() {
@@ -632,5 +803,39 @@ public class VectorMasterDrawable extends Drawable {
   public void setScaleY(float scaleY) {
     this.scaleY = scaleY;
     invalidateSelf();
+  }
+
+  public int getResID() {
+    return resID;
+  }
+
+  public void setResID(int resID) {
+    this.resID = resID;
+    try {
+      init();
+    } catch (Exception e) {
+      e.printStackTrace();
+    }
+  }
+
+  public void setInputStream(InputStream stream) {
+    this.vectorStream = stream;
+    try {
+      init();
+    } catch (Exception e) {
+      e.printStackTrace();
+    }
+  }
+
+  public boolean isUseLegacyParser() {
+    return useLegacyParser;
+  }
+
+  public void setUseLegacyParser(boolean useLegacyParser) {
+    this.useLegacyParser = useLegacyParser;
+  }
+
+  public ShapeModel getShapeModel() {
+    return shapeModel;
   }
 }

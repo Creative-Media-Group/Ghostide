@@ -8,6 +8,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <WebView
+        android:id="@+id/webview_preview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -19,8 +25,7 @@
             android:id="@+id/iconAuthor"
             android:layout_width="30dp"
             android:layout_height="30dp"
-            android:scaleType="centerInside"
-             />
+            android:scaleType="centerInside" />
 
         <ProgressBar
             android:id="@+id/proanjctor"

@@ -41,7 +41,6 @@
   <dimen name="activity_vertical_margin">16dp</dimen>
   <dimen name="nav_header_vertical_spacing">8dp</dimen>
   <dimen name="nav_header_height">186dp</dimen>
-
   <dimen name="multi_selection_elevation">4dp</dimen>
   <dimen name="multi_selection_corner_radius">24dp</dimen>
   <dimen name="multi_selection_action_corner_radius">16dp</dimen>
@@ -50,4 +49,5 @@
   <dimen name="multi_selection_action_padding_top">8dp</dimen>
   <dimen name="multi_selection_action_padding_end">12dp</dimen>
   <dimen name="multi_selection_action_padding_bottom">8dp</dimen>
+  <dimen name="search_view_anchored_height">200dp</dimen>
 </resources>

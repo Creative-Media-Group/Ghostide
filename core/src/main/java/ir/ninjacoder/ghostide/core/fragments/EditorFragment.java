@@ -2,36 +2,40 @@ package ir.ninjacoder.ghostide.core.fragments;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
-import ir.ninjacoder.ghostide.core.editor.EditorUtil;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-
 import com.blankj.utilcode.util.ThreadUtils;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-
+import ir.ninjacoder.ghostide.core.editor.EditorUtil;
 import org.benf.cfr.reader.api.CfrDriver;
 import org.benf.cfr.reader.api.OutputSinkFactory;
 import org.benf.cfr.reader.api.SinkReturns;
-
 import java.io.File;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
+import io.github.rosemoe.sora.diagnostics.Diagnostic;
+import io.github.rosemoe.sora.diagnostics.DiagnosticsState;
+import io.github.rosemoe.sora.event.ClickEvent;
 import io.github.rosemoe.sora.event.ContentChangeEvent;
 import io.github.rosemoe.sora.langs.antlrlang.ANTLRV4Lang;
 import io.github.rosemoe.sora.langs.cpp.CppLanguage;
@@ -75,24 +79,25 @@ import io.github.rosemoe.sora.widget.EditorColorScheme;
 
 import ir.ninjacoder.ghostide.core.IdeEditor;
 import ir.ninjacoder.ghostide.core.R;
+import ir.ninjacoder.ghostide.core.spell.SpellCheckerManager;
 import ir.ninjacoder.ghostide.core.utils.FileUtil;
 import ir.ninjacoder.ghostide.core.utils.ThemeUtils;
 
 public class EditorFragment extends Fragment {
 
   private IdeEditor editor;
+  private WebView webViewPreview;
   private String filePath;
   private HashMap<String, Object> themeMap;
   private OnEditorListener editorListener;
   private ImageView iconAuthor;
   private ProgressBar proanjctor;
   private boolean isTextChanged = false;
-
+  String word = "";
   private SharedPreferences svePref, setfont;
   private boolean isAutoSaveEnabled = false;
-
-  // Listener جدید برای تنظیمات UI مثل StickyScroll و MiniMap
   private SharedPreferences.OnSharedPreferenceChangeListener uiPrefListener;
+  private SpellCheckerManager spellChecker;
 
   public interface OnEditorListener {
     void onEditorReady(EditorFragment fragment, IdeEditor editor);
@@ -132,9 +137,11 @@ public class EditorFragment extends Fragment {
       @Nullable Bundle savedInstanceState) {
     View view = inflater.inflate(R.layout.fragment_editor, container, false);
     editor = view.findViewById(R.id.editor);
+    webViewPreview = view.findViewById(R.id.webview_preview);
     iconAuthor = view.findViewById(R.id.iconAuthor);
     proanjctor = view.findViewById(R.id.proanjctor);
     setupEditor();
+    setupWebView();
     return view;
   }
 
@@ -153,10 +160,8 @@ public class EditorFragment extends Fragment {
     isAutoSaveEnabled = svePref.getString("getAutoSave", "").equals("true");
     svePref.registerOnSharedPreferenceChangeListener(autoSavePrefListener);
 
-    // اعمال تنظیمات اولیه UI
     applyUiSettings();
 
-    // گوش دادن به تغییرات تنظیمات مربوط به UI
     uiPrefListener =
         (sharedPreferences, key) -> {
           if ("seek".equals(key) || "minimap".equals(key)) {
@@ -166,7 +171,6 @@ public class EditorFragment extends Fragment {
     setfont.registerOnSharedPreferenceChangeListener(uiPrefListener);
   }
 
-  /** اعمال تنظیمات StickyScroll و MiniMap به ادیتور */
   private void applyUiSettings() {
     if (editor == null) return;
 
@@ -224,6 +228,43 @@ public class EditorFragment extends Fragment {
         .getColorScheme()
         .setColor(EditorColorScheme.MATCHED_TEXT_BACKGROUND, Color.parseColor("#75800F31"));
 
+    spellChecker = new SpellCheckerManager(editor);
+    spellChecker.init(requireActivity());
+
+    editor.subscribeEvent(
+        ContentChangeEvent.class,
+        (event, subscribe) -> {
+          if (event.getAction() != ContentChangeEvent.ACTION_SET_NEW_TEXT) {
+            if (!isTextChanged) {
+              isTextChanged = true;
+              if (editorListener != null) {
+                editorListener.onTextChanged(filePath, true);
+              }
+            }
+            instantSaveIfEnabled();
+            spellChecker.checkSpelling();
+          }
+        });
+
+    editor.subscribeEvent(
+        ClickEvent.class,
+        (event, unsubscribe) -> {
+          MotionEvent me = event.getCausingEvent();
+          if (me != null && me.getAction() == MotionEvent.ACTION_UP) {
+            int line = event.getPosition().line;
+            int column = event.getPosition().column;
+            int index = editor.getText().getCharIndex(line, column);
+            for (Diagnostic d : editor.getDiagnosticsForLine(line)) {
+              if (d.getState() == DiagnosticsState.TYPO
+                  && index >= d.getStart()
+                  && index < d.getEnd()) {
+                showSpellingDialog(d);
+                break;
+              }
+            }
+          }
+        });
+
     if (filePath != null && !filePath.isEmpty()) {
       if (filePath.endsWith(".class")) {
         showProgress(true);
@@ -251,6 +292,7 @@ public class EditorFragment extends Fragment {
                           () -> {
                             editor.setText(arg0);
                             editor.setEditorLanguage(new JavaLanguage(editor));
+                            spellChecker.checkSpelling();
                           });
                 }
               }
@@ -263,22 +305,9 @@ public class EditorFragment extends Fragment {
       } else {
         detectLanguage(filePath);
         loadFileContent(filePath);
+        editor.postDelayedInLifecycle(() -> spellChecker.checkSpelling(), 500);
       }
     }
-
-    editor.subscribeEvent(
-        ContentChangeEvent.class,
-        (event, subscribe) -> {
-          if (event.getAction() != ContentChangeEvent.ACTION_SET_NEW_TEXT) {
-            if (!isTextChanged) {
-              isTextChanged = true;
-              if (editorListener != null) {
-                editorListener.onTextChanged(filePath, true);
-              }
-            }
-            instantSaveIfEnabled();
-          }
-        });
 
     editor.setPinLineNumber(true);
     editor.setDividerMargin(3.9f);
@@ -286,6 +315,48 @@ public class EditorFragment extends Fragment {
     if (editorListener != null) {
       editorListener.onEditorReady(this, editor);
     }
+  }
+
+  private void showSpellingDialog(Diagnostic diagnostic) {
+
+    String text = diagnostic.getText();
+    if (text.startsWith("Spelling: '") && text.contains("'")) {
+      word = text.substring(11, text.indexOf("'", 11));
+    }
+    if (word.isEmpty()) {
+      word = "unknown";
+    }
+    String[] suggestions = spellChecker.getSuggestionsForPosition(diagnostic.getStart());
+    var builder = new MaterialAlertDialogBuilder(requireActivity());
+    builder.setTitle(word);
+    if (suggestions != null && suggestions.length > 0) {
+      builder.setItems(
+          suggestions,
+          (dialog, which) -> {
+            editor
+                .getText()
+                .replace(
+                    diagnostic.getStart(),
+                    editor.getCursor().getRightColumn(),
+                    diagnostic.getEnd(),
+                    editor.getCursor().getLeftColumn(),
+                    suggestions[which]);
+
+            spellChecker.checkSpelling();
+          });
+    }
+    builder.setNeutralButton(
+        "Ignore",
+        (dialog, which) -> {
+          spellChecker.addToIgnoreList(word);
+        });
+    builder.setPositiveButton(
+        "Add to dictionary",
+        (dialog, which) -> {
+          spellChecker.addToUserDictionary(requireActivity(), word);
+        });
+    builder.setNegativeButton("Cancel", null);
+    builder.show();
   }
 
   private void setupFont() {
@@ -525,5 +596,69 @@ public class EditorFragment extends Fragment {
     if (setfont != null && uiPrefListener != null) {
       setfont.unregisterOnSharedPreferenceChangeListener(uiPrefListener);
     }
+    if (spellChecker != null) {
+      spellChecker.destroy();
+    }
+    if (webViewPreview != null) {
+      webViewPreview.destroy();
+    }
+  }
+
+  private void setupWebView() {
+    if (webViewPreview != null) {
+      webViewPreview.getSettings().setJavaScriptEnabled(true);
+      webViewPreview.getSettings().setAllowFileAccess(true);
+      webViewPreview.getSettings().setAllowContentAccess(true);
+      webViewPreview.getSettings().setDomStorageEnabled(true);
+      webViewPreview.getSettings().setLoadWithOverviewMode(true);
+      webViewPreview.getSettings().setUseWideViewPort(true);
+      webViewPreview.getSettings().setSupportZoom(true);
+      webViewPreview.getSettings().setBuiltInZoomControls(true);
+      webViewPreview.getSettings().setDisplayZoomControls(false);
+      webViewPreview.setWebChromeClient(new WebChromeClient());
+      webViewPreview.setWebViewClient(
+          new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+              super.onPageStarted(view, url, favicon);
+              showProgress(true);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+              super.onPageFinished(view, url);
+              showProgress(false);
+            }
+          });
+    }
+  }
+
+  public void showWebView(String htmlPath) {
+    if (editor != null && webViewPreview != null) {
+      editor.setVisibility(View.GONE);
+      webViewPreview.setVisibility(View.VISIBLE);
+      iconAuthor.setVisibility(View.GONE);
+      webViewPreview.loadUrl("file:///" + htmlPath);
+    }
+  }
+
+  public void hideWebView() {
+    if (editor != null && webViewPreview != null) {
+      webViewPreview.setVisibility(View.GONE);
+      webViewPreview.stopLoading();
+      webViewPreview.loadUrl("about:blank");
+      editor.setVisibility(View.VISIBLE);
+      iconAuthor.setVisibility(View.VISIBLE);
+    }
+  }
+
+  public void reloadWebView(String htmlPath) {
+    if (webViewPreview != null && webViewPreview.getVisibility() == View.VISIBLE) {
+      webViewPreview.reload();
+    }
+  }
+
+  public boolean isWebViewShowing() {
+    return webViewPreview != null && webViewPreview.getVisibility() == View.VISIBLE;
   }
 }
