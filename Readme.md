@@ -73,6 +73,18 @@
 - There are a number of special features that are not created by the plugin and we implement in the program by default
 ---
 
+### Code formater for Languages
+- [x] HTML
+- [x] CSS
+- [x] JavaScript 
+- [x] TypeScript
+- [x] Python
+- [x] Php
+- [x] Java
+- [x] Javacc
+- [x] Kotlin
+- [x] toml
+
 ### Supported Languages
 
 - [x] HTML
@@ -97,6 +109,8 @@
 - [x] Tsx && jsx
 - [x] zig
 - [x] lua
+- [x] toml
+- [x] scala
 - [ ] r
 - [ ] C
 ---

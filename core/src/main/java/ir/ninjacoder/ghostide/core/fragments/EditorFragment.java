@@ -11,7 +11,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ImageView;
@@ -37,44 +36,7 @@ import io.github.rosemoe.sora.diagnostics.Diagnostic;
 import io.github.rosemoe.sora.diagnostics.DiagnosticsState;
 import io.github.rosemoe.sora.event.ClickEvent;
 import io.github.rosemoe.sora.event.ContentChangeEvent;
-import io.github.rosemoe.sora.langs.antlrlang.ANTLRV4Lang;
-import io.github.rosemoe.sora.langs.cpp.CppLanguage;
-import io.github.rosemoe.sora.langs.csharp.CSharpLanguage;
-import io.github.rosemoe.sora.langs.css3.CSS3Language;
-import io.github.rosemoe.sora.langs.dart.DartLang;
-import io.github.rosemoe.sora.langs.desc.CDescription;
-import io.github.rosemoe.sora.langs.desc.GoDescription;
-import io.github.rosemoe.sora.langs.desc.RubyDescription;
-import io.github.rosemoe.sora.langs.desc.ShellDescription;
-import io.github.rosemoe.sora.langs.desc.SwiftDescription;
-import io.github.rosemoe.sora.langs.ghostthemelang.ghostlang.ghostlangs;
-import io.github.rosemoe.sora.langs.glsllang.GLSLLang;
-import io.github.rosemoe.sora.langs.groovy.lang.GroovyLanguage;
-import io.github.rosemoe.sora.langs.html.HTMLLanguage;
 import io.github.rosemoe.sora.langs.java.JavaLanguage;
-import io.github.rosemoe.sora.langs.javascript.JavaScriptLanguage;
-import io.github.rosemoe.sora.langs.json.JsonLanguage;
-import io.github.rosemoe.sora.langs.jsx.JavaScriptJsxLanguage;
-import io.github.rosemoe.sora.langs.kotlin.KotlinLanguage;
-import io.github.rosemoe.sora.langs.less.LessLang;
-import io.github.rosemoe.sora.langs.lua.LuaLang;
-import io.github.rosemoe.sora.langs.markdown.MarkDownLang;
-import io.github.rosemoe.sora.langs.ninjalang.NinjaLang;
-import io.github.rosemoe.sora.langs.php.PHPLanguage;
-import io.github.rosemoe.sora.langs.properties.Propertieslangs;
-import io.github.rosemoe.sora.langs.python.PythonLang;
-import io.github.rosemoe.sora.langs.rust.RustLang;
-import io.github.rosemoe.sora.langs.sass.SassLangCompat;
-import io.github.rosemoe.sora.langs.smali.SMLang;
-import io.github.rosemoe.sora.langs.sql.MySqlLang;
-import io.github.rosemoe.sora.langs.svg.SvgLang;
-import io.github.rosemoe.sora.langs.typescript.TsLang;
-import io.github.rosemoe.sora.langs.universal.UniversalLanguage;
-import io.github.rosemoe.sora.langs.xml.XMLLanguage;
-import io.github.rosemoe.sora.langs.yml.YmlLang;
-import io.github.rosemoe.sora.langs.zig.ZigLanguage;
-import io.github.rosemoe.sora.langs.Javacc.JavaccLang;
-import io.github.rosemoe.sora.widget.CodeEditor;
 import io.github.rosemoe.sora.widget.EditorColorScheme;
 
 import ir.ninjacoder.ghostide.core.IdeEditor;
@@ -255,7 +217,9 @@ public class EditorFragment extends Fragment {
             int column = event.getPosition().column;
             int index = editor.getText().getCharIndex(line, column);
             for (Diagnostic d : editor.getDiagnosticsForLine(line)) {
-              if (d.getState() == DiagnosticsState.TYPO
+              if (d.getText() != null
+                  && d.getText().startsWith(SpellCheckerManager.SPELL_CHECK_TAG)
+                  && d.getState() == DiagnosticsState.WARNING
                   && index >= d.getStart()
                   && index < d.getEnd()) {
                 showSpellingDialog(d);
@@ -318,8 +282,10 @@ public class EditorFragment extends Fragment {
   }
 
   private void showSpellingDialog(Diagnostic diagnostic) {
-
     String text = diagnostic.getText();
+    if (text.startsWith(SpellCheckerManager.SPELL_CHECK_TAG)) {
+      text = text.substring(SpellCheckerManager.SPELL_CHECK_TAG.length());
+    }
     if (text.startsWith("Spelling: '") && text.contains("'")) {
       word = text.substring(11, text.indexOf("'", 11));
     }
@@ -385,102 +351,8 @@ public class EditorFragment extends Fragment {
   }
 
   private void detectLanguage(String path) {
-    if (path.endsWith(".css")) {
-      editor.setEditorLanguage(new CSS3Language(editor));
-    } else if (path.endsWith(".py")) {
-      editor.setEditorLanguage(new PythonLang(editor));
-    } else if (path.endsWith(".cpp")
-        || path.endsWith(".cxx")
-        || path.endsWith(".cc")
-        || path.endsWith(".c++")
-        || path.endsWith(".h")
-        || path.endsWith(".hpp")
-        || path.endsWith(".hxx")
-        || path.endsWith(".hh")
-        || path.endsWith(".inl")
-        || path.endsWith(".tcc")
-        || path.endsWith(".ipp")) {
-      editor.setEditorLanguage(new CppLanguage());
-    } else if (path.endsWith(".html")
-        || path.endsWith(".htm")
-        || path.endsWith(".xhtml")
-        || path.endsWith(".shtml")
-        || path.endsWith(".shtm")) {
-      editor.setEditorLanguage(new HTMLLanguage(editor));
-    } else if (path.endsWith(".js")) {
-      editor.setEditorLanguage(new JavaScriptLanguage((CodeEditor) editor));
-    } else if (path.endsWith(".scss")) {
-      var it = new SassLangCompat();
-      it.setSassMod(false);
-      editor.setEditorLanguage(it);
-    } else if (path.endsWith(".c")) {
-      editor.setEditorLanguage(new UniversalLanguage(new CDescription()));
-    } else if (path.endsWith(".json")) {
-      editor.setEditorLanguage(new JsonLanguage((CodeEditor) editor));
-    } else if (path.endsWith(".java")) {
-      editor.setEditorLanguage(new JavaLanguage(editor));
-    } else if (path.endsWith(".cs")) {
-      editor.setEditorLanguage(new CSharpLanguage());
-    } else if (path.endsWith(".xml")) {
-      XMLLanguage xmlLanguage = new XMLLanguage();
-      xmlLanguage.setSyntaxCheckEnable(true);
-      editor.setEditorLanguage(xmlLanguage);
-    } else if (path.endsWith(".ghost")) {
-      editor.setEditorLanguage(new ghostlangs());
-    } else if (path.endsWith(".ninja")) {
-      editor.setEditorLanguage(new NinjaLang());
-    } else if (path.endsWith(".sh")) {
-      editor.setEditorLanguage(new UniversalLanguage(new ShellDescription()));
-    } else if (path.endsWith(".svg")) {
-      editor.setEditorLanguage(new SvgLang(editor));
-    } else if (path.endsWith(".md")) {
-      editor.setEditorLanguage(new MarkDownLang());
-    } else if (path.endsWith(".php")) {
-      editor.setEditorLanguage(new PHPLanguage(editor));
-    } else if (path.endsWith(".go")) {
-      editor.setEditorLanguage(new UniversalLanguage(new GoDescription()));
-    } else if (path.endsWith(".swift")) {
-      editor.setEditorLanguage(new UniversalLanguage(new SwiftDescription()));
-    } else if (path.endsWith(".rb") || path.endsWith(".rbw")) {
-      editor.setEditorLanguage(new UniversalLanguage(new RubyDescription()));
-    } else if (path.endsWith(".dart")) {
-      editor.setEditorLanguage(new DartLang());
-    } else if (path.endsWith(".kt")) {
-      editor.setEditorLanguage(new KotlinLanguage());
-    } else if (path.endsWith(".groovy") || path.endsWith(".gradle")) {
-      editor.setEditorLanguage(new GroovyLanguage());
-    } else if (path.endsWith(".smali")) {
-      editor.setEditorLanguage(new SMLang());
-    } else if (path.endsWith(".g4")) {
-      editor.setEditorLanguage(new ANTLRV4Lang());
-    } else if (path.endsWith(".ts") || path.endsWith(".tsx")) {
-      editor.setEditorLanguage(new TsLang(editor));
-    } else if (path.endsWith(".properties")) {
-      editor.setEditorLanguage(new Propertieslangs());
-    } else if (path.endsWith(".sql")) {
-      editor.setEditorLanguage(new MySqlLang());
-    } else if (path.endsWith(".jj")) {
-      editor.setEditorLanguage(new JavaccLang(editor));
-    } else if (path.endsWith(".frag")) {
-      editor.setEditorLanguage(new GLSLLang());
-    } else if (path.endsWith(".sass")) {
-      var scssLang = new SassLangCompat();
-      scssLang.setSassMod(true);
-      editor.setEditorLanguage(scssLang);
-    } else if (path.endsWith(".yml")) {
-      editor.setEditorLanguage(new YmlLang());
-    } else if (path.endsWith(".jsx") || path.endsWith(".tsx")) {
-      editor.setEditorLanguage(new JavaScriptJsxLanguage());
-    } else if (path.endsWith(".less")) {
-      editor.setEditorLanguage(new LessLang((CodeEditor) editor));
-    } else if (path.endsWith(".rs")) {
-      editor.setEditorLanguage(new RustLang(editor));
-    } else if (path.endsWith(".zig")) {
-      editor.setEditorLanguage(new ZigLanguage(editor));
-    } else if (path.endsWith(".lua")) {
-      editor.setEditorLanguage(new LuaLang());
-    }
-  }
+    LanguageDetector.getInstance().detectAndSetLanguage(editor, path);
+}
 
   private void loadFileContent(String path) {
     try {

@@ -207,7 +207,6 @@ public class SpellOfflineSeeder {
   }
 
   public static void seedIfNeeded(SpellOfflineDatabase db, String locale) {
-    // فقط اگر تعداد کلمات کمتر از 500 تا بود، seed کن
     if (db.getWordCount() < 500) {
       List<String> words = getProgrammingWords();
       for (String word : words) {
@@ -217,7 +216,6 @@ public class SpellOfflineSeeder {
   }
 
   public static void seedPersianIfNeeded(SpellOfflineDatabase db, String locale) {
-    // همیشه کلمات فارسی رو اضافه کن (چون کم هستن)
     List<String> words = getPersianWords();
     for (String word : words) {
       db.addWord(word, 250, locale);

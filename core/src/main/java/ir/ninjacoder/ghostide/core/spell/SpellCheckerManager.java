@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import android.util.Log;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -28,11 +29,16 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
   private CodeEditor editor;
   private SpellCheckerSession session;
   private boolean enabled;
+  private boolean isOnlineAvailable = false;
   private Set<String> ignoredWords;
   private SharedPreferences prefs;
   private Map<Integer, String[]> suggestionMap;
   private SpellOfflineDatabase offlineDb;
   private boolean isOfflineDbReady = false;
+  private HunspellSpellChecker hunspellChecker;
+  private boolean isHunspellReady = false;
+
+  public static final String SPELL_CHECK_TAG = "SPELL:";
 
   public SpellCheckerManager(CodeEditor editor) {
     this.editor = editor;
@@ -46,7 +52,6 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
     Set<String> saved = prefs.getStringSet("ignored_words", new HashSet<>());
     ignoredWords.addAll(saved);
 
-    // راه‌اندازی دیتابیس آفلاین
     try {
       offlineDb = SpellOfflineDatabase.getInstance(context);
       SpellOfflineSeeder.seedIfNeeded(offlineDb, "en_US");
@@ -56,11 +61,38 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
       e.printStackTrace();
     }
 
-    // راه‌اندازی SpellCheckerSession
-    TextServicesManager tsm =
-        (TextServicesManager) context.getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE);
-    if (tsm != null) {
-      session = tsm.newSpellCheckerSession(null, null, this, true);
+    initHunspell(context);
+
+    try {
+      TextServicesManager tsm =
+          (TextServicesManager) context.getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE);
+      if (tsm != null) {
+        session = tsm.newSpellCheckerSession(null, null, this, true);
+      }
+    } catch (Exception e) {
+      e.printStackTrace();
+    }
+  }
+
+  private void initHunspell(Context context) {
+    try {
+      hunspellChecker = new HunspellSpellChecker();
+
+      var dicStream = context.getAssets().open("index.dic");
+      var affStream = context.getAssets().open("index.aff");
+
+      hunspellChecker.loadDictionary(dicStream, affStream);
+      isHunspellReady = true;
+
+      dicStream.close();
+      affStream.close();
+
+      Log.d(
+          "SpellChecker",
+          "Hunspell dictionary loaded: " + hunspellChecker.getWordCount() + " words");
+    } catch (Exception e) {
+      android.util.Log.e("SpellChecker", "Failed to load Hunspell dictionary", e);
+      isHunspellReady = false;
     }
   }
 
@@ -72,7 +104,15 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
   }
 
   public boolean isEnabled() {
-    return enabled && session != null;
+    return enabled;
+  }
+
+  public boolean isHunspellReady() {
+    return isHunspellReady;
+  }
+
+  public int getHunspellWordCount() {
+    return hunspellChecker != null ? hunspellChecker.getWordCount() : 0;
   }
 
   public void checkSpelling() {
@@ -83,24 +123,93 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
     if (!isEnabled()) return;
     String text = editor.getText().toString();
     if (text.isEmpty()) return;
+
     List<WordPos> words = extractWords(text);
     if (words.isEmpty()) return;
-    TextInfo[] infos = new TextInfo[words.size()];
-    for (int i = 0; i < words.size(); i++) {
-      infos[i] = new TextInfo(words.get(i).word);
+
+    List<WordPos> offlineMisspelled = new ArrayList<>();
+    for (WordPos wp : words) {
+      if (shouldSkipWord(wp.word)) continue;
+
+      if (isHunspellReady && hunspellChecker.isWordExists(wp.word)) {
+        continue;
+      }
+
+      if (isOfflineDbReady && offlineDb != null && offlineDb.isWordExists(wp.word)) {
+        continue;
+      }
+
+      offlineMisspelled.add(wp);
     }
-    session.getSentenceSuggestions(infos, 5);
+
+    if (session != null && !offlineMisspelled.isEmpty()) {
+      isOnlineAvailable = true;
+      TextInfo[] infos = new TextInfo[offlineMisspelled.size()];
+      for (int i = 0; i < offlineMisspelled.size(); i++) {
+        infos[i] = new TextInfo(offlineMisspelled.get(i).word);
+      }
+      try {
+        session.getSentenceSuggestions(infos, 5);
+      } catch (Exception e) {
+        isOnlineAvailable = false;
+        showOfflineDiagnostics(offlineMisspelled);
+      }
+    } else {
+      showOfflineDiagnostics(offlineMisspelled);
+    }
+  }
+
+  private void showOfflineDiagnostics(List<WordPos> misspelledWords) {
+    ThreadUtils.runOnUiThread(
+        () -> {
+          clearDiagnostics();
+          suggestionMap.clear();
+          List<Diagnostic> diags = new ArrayList<>();
+
+          for (WordPos wp : misspelledWords) {
+            String[] suggestions = getSuggestionsForWord(wp.word);
+
+            String msg = "Spelling: '" + wp.word + "'";
+
+            if (suggestions.length > 0) {
+              msg = msg + " -> ";
+              for (int k = 0; k < suggestions.length; k++) {
+                if (k > 0) msg = msg + ", ";
+                msg = msg + suggestions[k];
+              }
+            }
+            Diagnostic d =
+                new Diagnostic(wp.start, wp.end, SPELL_CHECK_TAG + msg, DiagnosticsState.WARNING);
+            diags.add(d);
+
+            if (suggestions.length > 0) {
+              suggestionMap.put(wp.start, suggestions);
+            }
+          }
+
+          for (Diagnostic d : diags) {
+            editor.addDiagnostic(d);
+          }
+        });
+  }
+
+  private String[] getSuggestionsForWord(String word) {
+    if (isHunspellReady && hunspellChecker != null) {
+      List<String> hunspellSuggestions = hunspellChecker.getSuggestions(word, 5);
+      if (!hunspellSuggestions.isEmpty()) {
+        return hunspellSuggestions.toArray(new String[0]);
+      }
+    }
+    return new String[0];
   }
 
   private List<WordPos> extractWords(String text) {
     List<WordPos> list = new ArrayList<>();
-    // پشتیبانی از کلمات انگلیسی و فارسی
-    Pattern englishPattern = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]{0,}");
+    Pattern englishPattern = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]{1,}");
     Pattern persianPattern = Pattern.compile("[\\u0600-\\u06FF\\u0750-\\u077F]+");
 
     String[] lines = text.split("\n", -1);
     for (int line = 0; line < lines.length; line++) {
-      // بررسی کلمات انگلیسی
       Matcher englishMatcher = englishPattern.matcher(lines[line]);
       while (englishMatcher.find()) {
         String word = englishMatcher.group();
@@ -111,12 +220,11 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
         list.add(new WordPos(word, start, end));
       }
 
-      // بررسی کلمات فارسی
       Matcher persianMatcher = persianPattern.matcher(lines[line]);
       while (persianMatcher.find()) {
         String word = persianMatcher.group();
         if (word.length() <= 1) continue;
-        if (shouldSkipWord(word)) continue;
+        if (ignoredWords.contains(word)) continue;
 
         int start = editor.getText().getCharIndex(line, persianMatcher.start());
         int end = editor.getText().getCharIndex(line, persianMatcher.end());
@@ -127,10 +235,9 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
   }
 
   private boolean shouldSkipWord(String word) {
-    if (word.length() == 0) return true;
+    if (word.length() <= 1) return true;
     if (word.equals(word.toUpperCase()) && word.length() > 1) return true;
     if (ignoredWords.contains(word.toLowerCase())) return true;
-    if (isOfflineDbReady && offlineDb != null && offlineDb.isWordExists(word)) return true;
     return false;
   }
 
@@ -140,6 +247,7 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
   @Override
   public void onGetSentenceSuggestions(SentenceSuggestionsInfo[] results) {
     if (!isEnabled() || results == null) return;
+
     ThreadUtils.runOnUiThread(
         () -> {
           clearDiagnostics();
@@ -158,24 +266,23 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
               if (sug != null
                   && (sug.getSuggestionsAttributes() & SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO)
                       != 0) {
+
                 String[] arr = new String[sug.getSuggestionsCount()];
                 for (int k = 0; k < sug.getSuggestionsCount(); k++) {
                   arr[k] = sug.getSuggestionAt(k);
                 }
 
-                StringBuilder msg = new StringBuilder("Spelling: '");
-                msg.append(wp.word);
-                msg.append("'");
+                String msg = "Spelling: '" + wp.word + "'";
                 if (arr.length > 0) {
-                  msg.append(" -> ");
+                  msg = msg + " -> ";
                   for (int k = 0; k < arr.length; k++) {
-                    if (k > 0) msg.append(", ");
-                    msg.append(arr[k]);
+                    if (k > 0) msg = msg + ", ";
+                    msg = msg + arr[k];
                   }
                 }
-
                 Diagnostic d =
-                    new Diagnostic(wp.start, wp.end, msg.toString(), DiagnosticsState.ERROR);
+                    new Diagnostic(
+                        wp.start, wp.end, SPELL_CHECK_TAG + msg, DiagnosticsState.WARNING);
                 diags.add(d);
                 suggestionMap.put(wp.start, arr);
               }
@@ -190,6 +297,13 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
 
   public String[] getSuggestionsForPosition(int position) {
     return suggestionMap.get(position);
+  }
+
+  public List<String> getDetailedSuggestions(String word) {
+    if (isHunspellReady && hunspellChecker != null) {
+      return hunspellChecker.getSuggestions(word, 10);
+    }
+    return new ArrayList<>();
   }
 
   public void addToIgnoreList(String word) {
@@ -213,7 +327,14 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
 
   public void addToOfflineDatabase(String word, String locale) {
     if (isOfflineDbReady && offlineDb != null) {
-      offlineDb.addWord(word, 250, locale != null ? locale : "en_US");
+      offlineDb.addCustomWord(word, 250, locale != null ? locale : "en_US");
+      checkSpelling();
+    }
+  }
+
+  public void addToHunspellDictionary(String word) {
+    if (isHunspellReady && hunspellChecker != null) {
+      hunspellChecker.addWord(word);
       checkSpelling();
     }
   }
@@ -234,12 +355,21 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
 
   private void clearDiagnostics() {
     for (int line = 0; line < editor.getLineCount(); line++) {
-      for (Diagnostic d : editor.getDiagnosticsForLine(line)) {
-        if (d.getState() == DiagnosticsState.ERROR) {
+      List<Diagnostic> diagnostics = new ArrayList<>(editor.getDiagnosticsForLine(line));
+      for (Diagnostic d : diagnostics) {
+        if (d.getText() != null && d.getText().startsWith(SPELL_CHECK_TAG)) {
           editor.removeDiagnostic(d);
         }
       }
     }
+  }
+
+  public void reloadHunspellDictionary(Context context) {
+    if (hunspellChecker != null) {
+      hunspellChecker.close();
+    }
+    initHunspell(context);
+    checkSpelling();
   }
 
   public void destroy() {
@@ -249,6 +379,9 @@ public class SpellCheckerManager implements SpellCheckerSession.SpellCheckerSess
     }
     if (offlineDb != null) {
       offlineDb.close();
+    }
+    if (hunspellChecker != null) {
+      hunspellChecker.close();
     }
   }
 

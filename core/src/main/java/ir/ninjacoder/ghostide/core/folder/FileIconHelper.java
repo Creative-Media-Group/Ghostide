@@ -188,6 +188,7 @@ public class FileIconHelper {
     else if (is("diff")) fileIconRes = R.drawable.ic_material_diff;
     else if (is("go")) fileIconRes = R.drawable.ic_material_go;
     else if (is("rs")) fileIconRes = R.drawable.rust;
+    else if (is("toml")) fileIconRes = R.drawable.ic_toml;
     else if (is("groovy") || is("gvy") || is("gy") || is("gsh"))
       fileIconRes = R.drawable.ic_material_groovy;
     else if (is("htm") || is("html")) {

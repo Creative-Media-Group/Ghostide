@@ -123,6 +123,8 @@ public class RecyclerviewViewHolderBinder {
           }
         } else if (myfile.toString().endsWith(".pgb")) {
           GlideCompat.LoadPgbIcon(myfile.toString(), icon);
+        }else if(myfile.toString().endsWith(".scala")) {
+        	GlideCompat.LoadSvgInAsster("icon/scala.svg",icon);
         }
         // test
         JgitHelper.initbylazy(myfile, folderName);

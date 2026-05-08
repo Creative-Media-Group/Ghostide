@@ -24,7 +24,7 @@ android {
     }
     packagingOptions {
         exclude 'com/sun/jna/**'
-        // یا مشخص کردن فایل‌های خاصی که تداخل دارند
+        
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -38,9 +38,9 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.google.android.material:material:1.13.0-alpha11")
     implementation project(path: ":prograsssheetlib")
-	implementation project(path: ":jgit")
-	implementation("com.github.HanzoDev1375:ktc:1") 
-	implementation("com.android.tools:sdklib:25.3.0") {
+	  implementation project(path: ":jgit")
+  	implementation("com.github.HanzoDev1375:ktc:1") 
+	  implementation("com.android.tools:sdklib:25.3.0") {
         exclude group: "com.intellij", module: "annotations"
     } 
   	implementation 'javax.xml.stream:stax-api:1.0-2'

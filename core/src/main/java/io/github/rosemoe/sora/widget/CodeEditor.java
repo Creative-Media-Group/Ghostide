@@ -1545,48 +1545,49 @@ public class CodeEditor extends View
       invalidate();
     }
   }
-/**
- * Gets the syntax highlight color for the text at the cursor position,
- * analyzed using the provided language's code analyzer.
- * 
- * <p>Creates a temporary {@link TextAnalyzer} from the given language,
- * analyzes the full editor text, and extracts the primary non-default
- * foreground color from the span at the cursor's current line.
- * 
- * <p>Behavior matches minimap line coloring logic, but with a 
- * caller-provided language instead of the editor's own language.
- *
- * @param lang The language to use for syntax analysis
- * @return ARGB color int of the token at cursor position
- */
-public int getSyntaxColor(EditorLanguage lang) {
+
+  /**
+   * Gets the syntax highlight color for the text at the cursor position, analyzed using the
+   * provided language's code analyzer.
+   *
+   * <p>Creates a temporary {@link TextAnalyzer} from the given language, analyzes the full editor
+   * text, and extracts the primary non-default foreground color from the span at the cursor's
+   * current line.
+   *
+   * <p>Behavior matches minimap line coloring logic, but with a caller-provided language instead of
+   * the editor's own language.
+   *
+   * @param lang The language to use for syntax analysis
+   * @return ARGB color int of the token at cursor position
+   */
+  public int getSyntaxColor(EditorLanguage lang) {
     int line = mCursor.getLeftLine();
-    
+
     if (mText == null || line < 0 || line >= getLineCount()) {
-        return mColors.getColor(EditorColorScheme.TEXT_NORMAL);
+      return mColors.getColor(EditorColorScheme.TEXT_NORMAL);
     }
-    
+
     TextAnalyzer analyzer = new TextAnalyzer(lang.getAnalyzer());
     analyzer.analyze(mText);
-    
+
     List<List<Span>> spanMap = analyzer.getResult().getSpanMap();
     List<Span> spans = (line < spanMap.size()) ? spanMap.get(line) : null;
-    
+
     if (spans != null && !spans.isEmpty()) {
-        for (Span span : spans) {
-            int colorId = span.getForegroundColorId();
-            if (colorId != 0 && colorId != EditorColorScheme.TEXT_NORMAL) {
-                return mColors.getColor(colorId);
-            }
+      for (Span span : spans) {
+        int colorId = span.getForegroundColorId();
+        if (colorId != 0 && colorId != EditorColorScheme.TEXT_NORMAL) {
+          return mColors.getColor(colorId);
         }
+      }
     }
-    
+
     if (mText.getColumnCount(line) == 0) {
-        return mColors.getColor(EditorColorScheme.LINE_NUMBER);
+      return mColors.getColor(EditorColorScheme.LINE_NUMBER);
     }
-    
+
     return mColors.getColor(EditorColorScheme.TEXT_NORMAL);
-}
+  }
 
   private void detectLinks() {
     if (!mLinkDetectionEnabled || mText == null) return;
@@ -3134,6 +3135,7 @@ public int getSyntaxColor(EditorLanguage lang) {
             cornerRadius,
             mPaintOther);
       }
+      
 
       drawRegionText(
           canvas,
@@ -3631,7 +3633,7 @@ public int getSyntaxColor(EditorLanguage lang) {
             mPaint.setFakeBoldText(false);
             mPaint.setUnderlineText(false);
           }
-
+          
           drawRegionText(
               canvas,
               paintingOffset,
@@ -4014,6 +4016,7 @@ public int getSyntaxColor(EditorLanguage lang) {
         case WARNING:
         case TYPO:
         case DEPRECATED:
+        case SPELLMOD:
           drawWavyLine(canvas, startX, y, width, diagnostic.getColor());
           break;
         case UNUSEDWAVE:
@@ -4734,6 +4737,7 @@ public int getSyntaxColor(EditorLanguage lang) {
       postInvalidate();
     }
   }
+
   /**
    * Set gradient colors for indent block lines. When enabled, indent lines will be drawn with a
    * vertical LinearGradient instead of a solid color.
@@ -7591,7 +7595,6 @@ public int getSyntaxColor(EditorLanguage lang) {
       mVerticalEdgeGlow.onRelease();
       mHorizontalGlow.onRelease();
       resetMiniMapHold();
-      
     }
     return (res3 || res2 || res);
   }
@@ -7928,14 +7931,13 @@ public int getSyntaxColor(EditorLanguage lang) {
     }
   }
 
-    @Override
+  @Override
   public void computeScroll() {
     if (mEventHandler.getScroller().computeScrollOffset()) {
       invalidate();
     }
     postInvalidateOnAnimation();
   }
-
 
   @Override
   public void beforeReplace(Content content) {

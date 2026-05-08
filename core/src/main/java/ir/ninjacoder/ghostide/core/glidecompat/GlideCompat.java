@@ -321,7 +321,7 @@ public class GlideCompat {
       Drawable draw = new PictureDrawable(svg.renderToPicture());
       Glide.with(img.getContext())
           .load(draw)
-          .transform(new RoundedCornersTransformation(RenderSize()))
+       //   .transform(new RoundedCornersTransformation(RenderSize()))
           .error(R.drawable.ic_material_image)
           .placeholder(CircelPrograssBar())
           .priority(Priority.NORMAL)

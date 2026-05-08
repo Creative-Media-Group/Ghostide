@@ -4,6 +4,7 @@ import android.graphics.Color;
 
 import androidx.core.graphics.ColorUtils;
 
+import io.github.rosemoe.sora.widget.commentRule.BetterCommentHelper;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CodePointCharStream;
 import org.antlr.v4.runtime.Token;
@@ -31,6 +32,10 @@ public class JsonCodeAnalyzer implements CodeAnalyzer {
 
   private static final Object OBJECT = new Object();
   RainbowBracketHelper br;
+  
+
+  public JsonCodeAnalyzer() {
+  }
 
   @Override
   public void analyze(
@@ -78,23 +83,22 @@ public class JsonCodeAnalyzer implements CodeAnalyzer {
             break;
           case JSONLexer.STRING:
             {
-              if (RegexUtilCompat.RegexSelect(
-                  "(\\#[a-zA-F0-9]{8})|(\\#[a-zA-F0-9]{6})|(\\#[a-zA-F0-9]{3})", token.getText())) {
-               String text1=token.getText();
-                var colors = result;
-                String colorString = text1;
+              String text = token.getText();
 
-                // تبدیل رنگ سه رقمی به شش رقمی
-                if (colorString.length() == 4) { // اگر رنگ سه رقمی باشد
+              if (RegexUtilCompat.RegexSelect(
+                  "(\\#[a-zA-F0-9]{8})|(\\#[a-zA-F0-9]{6})|(\\#[a-zA-F0-9]{3})", text)) {
+                String colorString = text;
+
+                if (colorString.length() == 4) {
                   String red = colorString.substring(1, 2);
                   String green = colorString.substring(2, 3);
                   String blue = colorString.substring(3, 4);
-                  colorString = "#" + red + red + green + green + blue + blue; // تبدیل به شش رقمی
+                  colorString = "#" + red + red + green + green + blue + blue;
                 }
 
                 try {
                   int color = Color.parseColor(colorString);
-                  colors.addIfNeeded(line, column, EditorColorScheme.LITERAL);
+                  result.addIfNeeded(line, column, EditorColorScheme.LITERAL);
                   if (ColorUtils.calculateLuminance(color) > 0.5) {
                     Span span =
                         Span.obtain(
@@ -103,7 +107,7 @@ public class JsonCodeAnalyzer implements CodeAnalyzer {
                                 EditorColorScheme.black, 0, false, false, false, false, true));
                     if (span != null) {
                       span.setBackgroundColorMy(color);
-                      colors.add(line, span);
+                      result.add(line, span);
                     }
                   } else {
                     Span span =
@@ -119,27 +123,25 @@ public class JsonCodeAnalyzer implements CodeAnalyzer {
                                 true));
                     if (span != null) {
                       span.setBackgroundColorMy(color);
-                      colors.add(line, span);
+                      result.add(line, span);
                     }
                   }
-
-                  Span middle = Span.obtain(column + text1.length(), EditorColorScheme.LITERAL);
+                  Span middle = Span.obtain(column + text.length(), EditorColorScheme.LITERAL);
                   middle.setBackgroundColorMy(Color.TRANSPARENT);
-                  colors.add(line, middle);
-
+                  result.add(line, middle);
                   Span end =
                       Span.obtain(
-                          column + text1.length(),
+                          column + text.length(),
                           TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL));
                   end.setBackgroundColorMy(Color.TRANSPARENT);
-                  colors.add(line, end);
-                  break;
+                  result.add(line, end);
                 } catch (Exception ignore) {
                   ignore.printStackTrace();
                 }
               } else {
                 result.addIfNeeded(line, column, forString());
               }
+
               if (previous == JSONLexer.COLON) {
                 result.addIfNeeded(
                     line,
@@ -173,15 +175,15 @@ public class JsonCodeAnalyzer implements CodeAnalyzer {
         }
         first = false;
         if (type != JSONLexer.WS) {
-        previous = type;
-      }
+          previous = type;
+        }
       }
       if (stack.isEmpty()) {
         if (currSwitch > maxSwitch) {
           maxSwitch = currSwitch;
         }
       }
-      
+
       result.determine(lastLine);
       var it = new JsonAz();
       it.analyze(content, result, delegate);

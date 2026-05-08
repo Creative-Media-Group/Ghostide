@@ -24,6 +24,8 @@ public class TabLayoutIcon {
       GlideCompat.LoadVector(pathFile, iconLoader);
     } else if (pathFile.endsWith(".java")) {
       GlideCompat.setLoadJavaModel(iconLoader, new File(pathFile));
+    } else if (pathFile.endsWith(".scala")) {
+      GlideCompat.LoadSvgInAsster("icon/scala.svg", iconLoader);
     } else {
       var icon = new FileIconHelper(pathFile);
       icon.setDynamicFolderEnabled(false);

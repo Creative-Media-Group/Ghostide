@@ -11,6 +11,7 @@ public class SpellOfflineWord {
   private String word;
   private int frequency;
   private String locale;
+
   public SpellOfflineWord() {}
 
   public SpellOfflineWord(String word, int frequency, String locale) {

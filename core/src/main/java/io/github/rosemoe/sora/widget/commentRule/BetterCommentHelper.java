@@ -11,35 +11,27 @@ import java.util.regex.Pattern;
 
 /**
  * Enhanced BetterCommentHelper with Regex Support
- * 
+ *
  * @author ghost خود خوشتیپم
  * @version 2.0.0
  * @since 2026-04-23
- * 
- * This class is responsible for advanced comment processing and highlighting with support for:
- * - Simple text markers (String Mode)
- * - Regex patterns (Regex Mode)
- * - Whole word matching
- * - Rule prioritization
- * - Intelligent overlap resolution
- * 
- * Core capabilities:
- * 1. Single-line and multi-line comment processing
- * 2. Regex support for complex pattern matching
- * 3. Priority system for managing rule conflicts
- * 4. Full style customization (color, bold, italic, underline, strikethrough)
- * 
- * Usage example:
- * <pre>{@code
+ *     <p>This class is responsible for advanced comment processing and highlighting with support
+ *     for: - Simple text markers (String Mode) - Regex patterns (Regex Mode) - Whole word matching
+ *     - Rule prioritization - Intelligent overlap resolution
+ *     <p>Core capabilities: 1. Single-line and multi-line comment processing 2. Regex support for
+ *     complex pattern matching 3. Priority system for managing rule conflicts 4. Full style
+ *     customization (color, bold, italic, underline, strikethrough)
+ *     <p>Usage example:
+ *     <pre>{@code
  * BetterCommentHelper helper = new BetterCommentHelper();
- * 
+ *
  * // Add a simple text rule
  * helper.addRule(new BetterCommentHelper.BetterCommentRule.Builder("TODO:")
  *     .color(EditorColorScheme.KEYWORD)
  *     .bold(true)
  *     .priority(10)
  *     .build());
- * 
+ *
  * // Add a regex rule
  * helper.addRule(new BetterCommentHelper.BetterCommentRule.Builder("@\\w+")
  *     .color(EditorColorScheme.ATTRIBUTE_NAME)
@@ -47,7 +39,7 @@ import java.util.regex.Pattern;
  *     .italic(true)
  *     .priority(8)
  *     .build());
- * 
+ *
  * // Process a comment
  * helper.processComment(result, line, startColumn, "// TODO: Fix this @ghost");
  * }</pre>
@@ -55,43 +47,41 @@ import java.util.regex.Pattern;
 public class BetterCommentHelper {
 
   /**
-   * Rule definition for Better Comments feature
-   * Each rule defines a pattern to match and the style to apply
+   * Rule definition for Better Comments feature Each rule defines a pattern to match and the style
+   * to apply
    */
   public static class BetterCommentRule {
     /** The marker string or regex pattern */
     public final String marker;
-    
+
     /** Compiled regex pattern (null if not in regex mode) */
     public final Pattern regexPattern;
-    
+
     /** Whether this rule uses regex matching */
     public final boolean isRegex;
-    
+
     /** Color ID from EditorColorScheme */
     public final int colorId;
-    
+
     /** Bold text style flag */
     public final boolean bold;
-    
+
     /** Italic text style flag */
     public final boolean italic;
-    
+
     /** Underline text style flag */
     public final boolean underline;
-    
+
     /** Strikethrough text style flag */
     public final boolean strikeThrough;
-    
+
     /** Priority level - higher priority rules override lower ones on overlap */
     public final int priority;
-    
+
     /** Match whole word only (string mode only) */
     public final boolean matchWholeWord;
 
-    /**
-     * Constructor for string mode rules (backward compatible)
-     */
+    /** Constructor for string mode rules (backward compatible) */
     public BetterCommentRule(
         String marker,
         int colorId,
@@ -105,7 +95,7 @@ public class BetterCommentHelper {
 
     /**
      * Full constructor with all options
-     * 
+     *
      * @param marker The marker string or regex pattern
      * @param colorId Color ID from EditorColorScheme
      * @param bold Apply bold style
@@ -135,7 +125,7 @@ public class BetterCommentHelper {
       this.strikeThrough = strikeThrough;
       this.priority = priority;
       this.matchWholeWord = matchWholeWord;
-      
+
       if (isRegex) {
         this.regexPattern = Pattern.compile(marker);
       } else {
@@ -143,9 +133,7 @@ public class BetterCommentHelper {
       }
     }
 
-    /**
-     * Builder pattern for easy rule creation
-     */
+    /** Builder pattern for easy rule creation */
     public static class Builder {
       private final String marker;
       private int colorId = EditorColorScheme.COMMENT;
@@ -159,90 +147,78 @@ public class BetterCommentHelper {
 
       /**
        * Create a new rule builder
+       *
        * @param marker The marker string or regex pattern
        */
       public Builder(String marker) {
         this.marker = marker;
       }
 
-      /**
-       * Set the color for this rule
-       */
+      /** Set the color for this rule */
       public Builder color(int colorId) {
         this.colorId = colorId;
         return this;
       }
 
-      /**
-       * Apply bold style
-       */
+      /** Apply bold style */
       public Builder bold(boolean bold) {
         this.bold = bold;
         return this;
       }
 
-      /**
-       * Apply italic style
-       */
+      /** Apply italic style */
       public Builder italic(boolean italic) {
         this.italic = italic;
         return this;
       }
 
-      /**
-       * Apply underline style
-       */
+      /** Apply underline style */
       public Builder underline(boolean underline) {
         this.underline = underline;
         return this;
       }
 
-      /**
-       * Apply strikethrough style
-       */
+      /** Apply strikethrough style */
       public Builder strikeThrough(boolean strikeThrough) {
         this.strikeThrough = strikeThrough;
         return this;
       }
 
-      /**
-       * Set rule priority
-       */
+      /** Set rule priority */
       public Builder priority(int priority) {
         this.priority = priority;
         return this;
       }
 
-      /**
-       * Enable regex mode
-       */
+      /** Enable regex mode */
       public Builder asRegex(boolean isRegex) {
         this.isRegex = isRegex;
         return this;
       }
 
-      /**
-       * Match whole words only (string mode only)
-       */
+      /** Match whole words only (string mode only) */
       public Builder matchWholeWord(boolean matchWholeWord) {
         this.matchWholeWord = matchWholeWord;
         return this;
       }
 
-      /**
-       * Build the rule instance
-       */
+      /** Build the rule instance */
       public BetterCommentRule build() {
         return new BetterCommentRule(
-            marker, colorId, bold, italic, underline, 
-            strikeThrough, priority, isRegex, matchWholeWord);
+            marker,
+            colorId,
+            bold,
+            italic,
+            underline,
+            strikeThrough,
+            priority,
+            isRegex,
+            matchWholeWord);
       }
     }
   }
 
-  /**
-   * Internal class to track marker match positions
-   */
+  /** Internal class to track marker match positions */
   private static class MarkerMatch {
     final int start;
     final int end;
@@ -260,29 +236,24 @@ public class BetterCommentHelper {
   private boolean regexModeEnabled = true;
   private int defaultCommentColor = EditorColorScheme.COMMENT;
 
-  /**
-   * Create a new BetterCommentHelper with default rules
-   */
+  /** Create a new BetterCommentHelper with default rules */
   public BetterCommentHelper() {
     setupDefaultRules();
     sortRules();
   }
 
-  /**
-   * Sort rules by priority (descending) and marker length (descending)
-   */
+  /** Sort rules by priority (descending) and marker length (descending) */
   private void sortRules() {
-    rules.sort((a, b) -> {
-      if (a.priority != b.priority) {
-        return Integer.compare(b.priority, a.priority);
-      }
-      return Integer.compare(b.marker.length(), a.marker.length());
-    });
+    rules.sort(
+        (a, b) -> {
+          if (a.priority != b.priority) {
+            return Integer.compare(b.priority, a.priority);
+          }
+          return Integer.compare(b.marker.length(), a.marker.length());
+        });
   }
 
-  /**
-   * Setup default better comment rules
-   */
+  /** Setup default better comment rules */
   private void setupDefaultRules() {
     // Priority 10 - Most important
     rules.add(
@@ -331,74 +302,56 @@ public class BetterCommentHelper {
         new BetterCommentRule("____", EditorColorScheme.LINE_NUMBER, false, false, true, false, 4));
   }
 
-  /**
-   * Enable or disable Better Comments feature
-   */
+  /** Enable or disable Better Comments feature */
   public void setEnabled(boolean enabled) {
     this.enabled = enabled;
   }
 
-  /**
-   * Check if Better Comments is enabled
-   */
+  /** Check if Better Comments is enabled */
   public boolean isEnabled() {
     return enabled;
   }
 
-  /**
-   * Enable or disable regex mode globally
-   */
+  /** Enable or disable regex mode globally */
   public void setRegexModeEnabled(boolean enabled) {
     this.regexModeEnabled = enabled;
   }
 
-  /**
-   * Check if regex mode is enabled
-   */
+  /** Check if regex mode is enabled */
   public boolean isRegexModeEnabled() {
     return regexModeEnabled;
   }
 
-  /**
-   * Set default comment color
-   */
+  /** Set default comment color */
   public void setDefaultCommentColor(int colorId) {
     this.defaultCommentColor = colorId;
   }
 
-  /**
-   * Add a new rule
-   */
+  /** Add a new rule */
   public void addRule(BetterCommentRule rule) {
     rules.add(rule);
     sortRules();
   }
 
-  /**
-   * Remove a rule by its marker
-   */
+  /** Remove a rule by its marker */
   public void removeRule(String marker) {
     rules.removeIf(r -> r.marker.equals(marker));
   }
 
-  /**
-   * Clear all rules
-   */
+  /** Clear all rules */
   public void clearRules() {
     rules.clear();
   }
 
-  /**
-   * Get a copy of all rules
-   */
+  /** Get a copy of all rules */
   public List<BetterCommentRule> getRules() {
     return new ArrayList<>(rules);
   }
 
   /**
-   * Process a comment line and apply better comment styles
-   * Supports multiple markers in a single line
-   * 
+   * Process a comment line and apply better comment styles Supports multiple markers in a single
+   * line
+   *
    * @param result The analysis result to add styles to
    * @param line Current line number
    * @param startColumn Starting column of the comment
@@ -447,10 +400,7 @@ public class BetterCommentHelper {
     }
   }
 
-  /**
-   * Find all marker occurrences in the text
-   * Supports both string and regex modes
-   */
+  /** Find all marker occurrences in the text Supports both string and regex modes */
   private List<MarkerMatch> findAllMarkers(String text) {
     List<MarkerMatch> matches = new ArrayList<>();
 
@@ -465,18 +415,19 @@ public class BetterCommentHelper {
         // String mode
         int index = 0;
         String searchText = text;
-        
+
         while ((index = searchText.indexOf(rule.marker, index)) >= 0) {
           boolean shouldAdd = true;
-          
+
           // Check whole word matching if enabled
           if (rule.matchWholeWord) {
             boolean wordStart = (index == 0) || !Character.isLetterOrDigit(text.charAt(index - 1));
-            boolean wordEnd = (index + rule.marker.length() == text.length()) 
-                || !Character.isLetterOrDigit(text.charAt(index + rule.marker.length()));
+            boolean wordEnd =
+                (index + rule.marker.length() == text.length())
+                    || !Character.isLetterOrDigit(text.charAt(index + rule.marker.length()));
             shouldAdd = wordStart && wordEnd;
           }
-          
+
           if (shouldAdd) {
             matches.add(new MarkerMatch(index, index + rule.marker.length(), rule));
           }
@@ -488,9 +439,7 @@ public class BetterCommentHelper {
     return matches;
   }
 
-  /**
-   * Remove overlapping markers, keeping the one with higher priority
-   */
+  /** Remove overlapping markers, keeping the one with higher priority */
   private List<MarkerMatch> removeOverlaps(List<MarkerMatch> matches) {
     if (matches.size() <= 1) {
       return matches;
@@ -519,44 +468,26 @@ public class BetterCommentHelper {
     return result;
   }
 
-  /**
-   * Apply default comment style (gray/italic)
-   */
+  /** Apply default comment style (gray/italic) */
   private void applyDefaultCommentStyle(
       TextAnalyzeResult result, int line, int startColumn, int length) {
     if (length <= 0) return;
 
-    long style =
-        TextStyle.makeStyle(
-            defaultCommentColor,
-            0,
-            false,
-            true,
-            false,
-            false,
-            false);
+    long style = TextStyle.makeStyle(defaultCommentColor, 0, false, true, false, false, false);
 
     for (int i = 0; i < length; i++) {
       result.addIfNeeded(line, startColumn + i, style);
     }
   }
 
-  /**
-   * Apply marker-specific style
-   */
+  /** Apply marker-specific style */
   private void applyMarkerStyle(
       TextAnalyzeResult result, int line, int startColumn, int length, BetterCommentRule rule) {
     if (length <= 0) return;
 
     long style =
         TextStyle.makeStyle(
-            rule.colorId,
-            0,
-            rule.bold,
-            rule.italic,
-            rule.strikeThrough,
-            rule.underline,
-            false);
+            rule.colorId, 0, rule.bold, rule.italic, rule.strikeThrough, rule.underline, false);
 
     for (int i = 0; i < length; i++) {
       result.addIfNeeded(line, startColumn + i, style);
@@ -565,7 +496,7 @@ public class BetterCommentHelper {
 
   /**
    * Process entire comment block (handles multi-line comments)
-   * 
+   *
    * @param result The analysis result
    * @param startLine Starting line number
    * @param startColumn Starting column of the comment
@@ -588,7 +519,7 @@ public class BetterCommentHelper {
 
   /**
    * Get better comment information at a specific position
-   * 
+   *
    * @param commentText The comment text
    * @param column The column position within the comment
    * @return BetterCommentInfo if a marker exists at position, null otherwise
@@ -607,16 +538,14 @@ public class BetterCommentHelper {
     return null;
   }
 
-  /**
-   * Information about a better comment at a specific position
-   */
+  /** Information about a better comment at a specific position */
   public static class BetterCommentInfo {
     /** The marker text */
     public final String marker;
-    
+
     /** The color ID for this marker */
     public final int colorId;
-    
+
     /** The full rule definition */
     public final BetterCommentRule rule;
 
@@ -629,34 +558,32 @@ public class BetterCommentHelper {
 
   /**
    * Add a regex-based rule easily
-   * 
+   *
    * @param regexPattern The regex pattern to match
    * @param colorId Color from EditorColorScheme
    * @param priority Rule priority
    * @return This helper instance for chaining
    */
   public BetterCommentHelper addRegexRule(String regexPattern, int colorId, int priority) {
-    addRule(new BetterCommentRule.Builder(regexPattern)
-        .asRegex(true)
-        .color(colorId)
-        .priority(priority)
-        .build());
+    addRule(
+        new BetterCommentRule.Builder(regexPattern)
+            .asRegex(true)
+            .color(colorId)
+            .priority(priority)
+            .build());
     return this;
   }
 
   /**
    * Add a string-based rule easily
-   * 
+   *
    * @param marker The text marker to match
    * @param colorId Color from EditorColorScheme
    * @param priority Rule priority
    * @return This helper instance for chaining
    */
   public BetterCommentHelper addStringRule(String marker, int colorId, int priority) {
-    addRule(new BetterCommentRule.Builder(marker)
-        .color(colorId)
-        .priority(priority)
-        .build());
+    addRule(new BetterCommentRule.Builder(marker).color(colorId).priority(priority).build());
     return this;
   }
 }

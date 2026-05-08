@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     gradlePluginPortal()
     maven { url 'https://jitpack.io' }
     maven { url 'https://oss.jfrog.org/artifactory/oss-snapshot-local' }
-   // maven { url 'https://maven.myket.ir' }   
+    //maven { url 'https://maven.myket.ir' }   
   }
 } 
 
