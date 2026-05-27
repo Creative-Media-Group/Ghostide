@@ -11,6 +11,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextWatcher;
 import android.transition.Explode;
 import android.view.Gravity;
@@ -21,9 +22,13 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -32,22 +37,18 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-
 import androidx.appcompat.app.AlertDialog;
 import androidx.webkit.WebSettingsCompat;
-
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
-
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
-
 import io.github.rosemoe.sora.langs.loglang.LogLang;
 import io.github.rosemoe.sora.widget.CodeEditor;
 import ir.ninjacoder.ghostide.core.R;
@@ -244,7 +245,7 @@ public class HtmlRunerActivity extends BaseCompat {
           di.setPositiveButton(
               "Search",
               (p1, d2) -> {
-                _searchData();
+                showSearchDialog();
               });
           di.setNeutralButton(
               "host",
@@ -379,75 +380,58 @@ public class HtmlRunerActivity extends BaseCompat {
     webSettings.setBuiltInZoomControls(_isChecked);
   }
 
-   void _searchData() {
-    AlertDialog dialog =
-        new GhostWebMaterialDialog(HtmlRunerActivity.this)
+  void showSearchDialog() {
+    MaterialAlertDialogBuilder dialogBuilder =
+        new GhostWebMaterialDialog(this)
             .setView(R.layout.webview_search)
-            .setTitle("Search KeyWord")
+            .setTitle("Search in Page")
             .setCancelable(false)
-            .setPositiveButton("Search Text", null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create();
-    dialog.setOnShowListener(
-        (var) -> {
-          Button positive = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+            .setPositiveButton("Find Next", null)
+            .setNegativeButton(android.R.string.cancel, null);
 
-          EditText editor = dialog.findViewById(R.id.editor);
-          if (editor.getText().toString().isEmpty()) {
-            positive.setEnabled(false);
-          } else {
-            positive.setEnabled(true);
-          }
+    AlertDialog searchDialog = dialogBuilder.create();
 
-          editor.addTextChangedListener(
+    searchDialog.setOnShowListener(
+        dialogInterface -> {
+          Button findNextButton = searchDialog.getButton(DialogInterface.BUTTON_POSITIVE);
+          EditText searchInput = searchDialog.findViewById(R.id.editor);
+          findNextButton.setEnabled(false);
+
+          searchInput.addTextChangedListener(
               new TextWatcher() {
                 @Override
-                public void onTextChanged(
-                    CharSequence _param1, int _param2, int _param3, int _param4) {
-                  final String _charSeq = _param1.toString();
+                public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
 
-                  if (editor.getText().toString().isEmpty()) {
-                    positive.setEnabled(false);
+                @Override
+                public void onTextChanged(CharSequence text, int start, int before, int count) {
+                  String searchQuery = text.toString().trim();
+
+                  if (!searchQuery.isEmpty()) {
+                    bin.web.findAllAsync(searchQuery);
+                    findNextButton.setEnabled(true);
                   } else {
-                    positive.setEnabled(true);
+                    bin.web.clearMatches();
+                    findNextButton.setEnabled(false);
                   }
                 }
 
                 @Override
-                public void beforeTextChanged(
-                    CharSequence _param1, int _param2, int _param3, int _param4) {}
-
-                @Override
-                public void afterTextChanged(android.text.Editable _param1) {}
-              });
-          positive.setOnClickListener(
-              (vftrororocjj) -> {
-                bin.web.findAll(editor.getText().toString());
-                if (editor.getText().toString().isEmpty()) {
-                  positive.setEnabled(false);
-                } else {
-                  positive.setEnabled(true);
+                public void afterTextChanged(Editable editable) {
+                  // Nothing to do
                 }
-                dialog.dismiss();
+              });
+
+          // دکمه Find Next برای پیمایش بین نتایج
+          findNextButton.setOnClickListener(
+              view -> {
+                String query = searchInput.getText().toString().trim();
+                if (!query.isEmpty()) {
+                  bin.web.findNext(true);
+                }
               });
         });
-    final View view = dialog.getWindow().getDecorView();
-    dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-    view.setScaleX(0f);
-    view.setScaleY(0f);
-    final ObjectAnimator alertAnim = new ObjectAnimator();
-    final ObjectAnimator alertAnim1 = new ObjectAnimator();
-    alertAnim.setTarget(view);
-    alertAnim.setPropertyName("scaleX");
-    alertAnim.setFloatValues((float) (1));
-    alertAnim.setDuration((250));
-    alertAnim.start();
-    alertAnim1.setTarget(view);
-    alertAnim1.setPropertyName("scaleY");
-    alertAnim1.setFloatValues((float) (1));
-    alertAnim1.setDuration(250);
-    alertAnim1.start();
-    dialog.show();
+
+    searchDialog.show();
   }
 
   public void showMessage(String _s) {
@@ -594,13 +578,221 @@ public class HtmlRunerActivity extends BaseCompat {
     bin.web.post(() -> bin.web.loadUrl("javascript:" + js));
   }
 
-  public void initWebView() {
-    bin.web.getSettings().setAllowContentAccess(true);
-    bin.web.getSettings().setAllowFileAccess(true);
-    bin.web.getSettings().setJavaScriptEnabled(true);
-    bin.web.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
-    bin.web.getSettings().setSupportZoom(true);
-    //    bin.web.getSettings().setBuiltInZoomControls(true);
+  void initWebView() {
+    configureWebView();
+  }
+
+  private void configureWebView() {
+    WebSettings webSettings = bin.web.getSettings();
+
+    webSettings.setJavaScriptEnabled(true);
+    webSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+    webSettings.setAllowFileAccess(true);
+    webSettings.setAllowContentAccess(true);
+    webSettings.setAllowFileAccessFromFileURLs(true);
+    webSettings.setAllowUniversalAccessFromFileURLs(true);
+    webSettings.setDomStorageEnabled(true);
+    webSettings.setDatabaseEnabled(true);
+    webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
+    webSettings.setLoadWithOverviewMode(true);
+    webSettings.setUseWideViewPort(true);
+    webSettings.setSupportZoom(true);
+    webSettings.setBuiltInZoomControls(true);
+    webSettings.setDisplayZoomControls(false);
+    webSettings.setDefaultTextEncodingName("UTF-8");
+    webSettings.setLoadsImagesAutomatically(true);
+    webSettings.setBlockNetworkImage(false);
+    webSettings.setBlockNetworkLoads(false);
+    webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+    webSettings.setMediaPlaybackRequiresUserGesture(false);
+    webSettings.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NORMAL);
+    webSettings.setTextZoom(100);
+    webSettings.setMinimumFontSize(8);
+    webSettings.setDefaultFontSize(16);
+    webSettings.setDefaultFixedFontSize(13);
+    webSettings.setGeolocationEnabled(true);
+    webSettings.setGeolocationDatabasePath(getFilesDir().getPath());
+    webSettings.setSaveFormData(true);
+    webSettings.setSavePassword(true);
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+      CookieManager.getInstance().setAcceptThirdPartyCookies(bin.web, true);
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      webSettings.setSafeBrowsingEnabled(true);
+    }
+
+    bin.web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+    bin.web.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+    bin.web.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+
+    CookieManager cookieManager = CookieManager.getInstance();
+    cookieManager.setAcceptCookie(true);
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+      cookieManager.flush();
+    }
+
+    bin.web.setWebViewClient(
+        new WebViewClient() {
+          @Override
+          public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            super.onPageStarted(view, url, favicon);
+          }
+
+          @Override
+          public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            reloadConsoleJs();
+            setTitle(view.getTitle() != null ? view.getTitle() : "Error");
+            getSupportActionBar().setSubtitle(url != null ? url : "Preview");
+
+            if (isInspectEnabled) {
+              startInspectMode(view);
+            }
+            bin.progressbar1.setVisibility(View.GONE);
+
+            view.addJavascriptInterface(
+                new Object() {
+                  @JavascriptInterface
+                  public void setInspectEnabled(boolean enabled) {
+                    isInspectEnabled = enabled;
+                    if (enabled) {
+                      runOnUiThread(() -> startInspectMode(bin.web));
+                    }
+                  }
+
+                  @JavascriptInterface
+                  public void onElementClicked(String html) {
+                    runOnUiThread(
+                        () -> {
+                          if (!isShowingDialog) {
+                            isShowingDialog = true;
+                            MaterialAlertDialogBuilder dialog =
+                                new MaterialAlertDialogBuilder(HtmlRunerActivity.this);
+                            dialog.setTitle("Inspector");
+
+                            TextView textView = new TextView(HtmlRunerActivity.this);
+                            LinearLayout.LayoutParams params =
+                                new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.MATCH_PARENT);
+                            params.setMargins(16, 16, 16, 16);
+                            textView.setLayoutParams(params);
+                            textView.setTextIsSelectable(true);
+                            textView.setText(html);
+                            textView.setTextColor(
+                                ColorStateList.valueOf(
+                                    MaterialColors.getColor(
+                                        textView,
+                                        com.google.android.material.R.attr.colorOnSurface,
+                                        0)));
+                            textView.setPadding(8, 8, 8, 8);
+                            textView.setTextSize(12);
+                            textView.setTypeface(Typeface.MONOSPACE);
+
+                            dialog.setView(textView);
+                            dialog.setPositiveButton(
+                                "Close",
+                                (d, which) -> {
+                                  isShowingDialog = false;
+                                });
+                            dialog.show();
+                          }
+                        });
+                  }
+                },
+                "android");
+          }
+
+          @Override
+          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            String url = request.getUrl().toString();
+            if (url.startsWith("http://")
+                || url.startsWith("https://")
+                || url.startsWith("file://")) {
+              view.loadUrl(url);
+              return true;
+            }
+            return false;
+          }
+
+          @Override
+          public void onReceivedError(
+              WebView view, WebResourceRequest request, WebResourceError error) {
+            super.onReceivedError(view, request, error);
+            showMessage("Error: " + error.getDescription());
+          }
+        });
+
+    bin.web.setWebChromeClient(
+        new WebChromeClient() {
+          @Override
+          public void onProgressChanged(WebView view, int progress) {
+            bin.progressbar1.setVisibility(progress == 100 ? View.GONE : View.VISIBLE);
+            bin.progressbar1.setProgressCompat(progress, true);
+          }
+
+          @Override
+          public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+            return super.onConsoleMessage(consoleMessage);
+          }
+
+          @Override
+          public boolean onJsBeforeUnload(
+              WebView view, String url, String message, JsResult result) {
+            MaterialAlertDialogBuilder dialog =
+                new MaterialAlertDialogBuilder(HtmlRunerActivity.this);
+            dialog.setTitle("Leave Page");
+            dialog.setMessage(message);
+            dialog.setPositiveButton("Leave", (d, which) -> result.confirm());
+            dialog.setNegativeButton("Stay", (d, which) -> result.cancel());
+            dialog.show();
+            return true;
+          }
+
+          @Override
+          public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+            MaterialAlertDialogBuilder dialog =
+                new MaterialAlertDialogBuilder(HtmlRunerActivity.this);
+            dialog.setTitle("Alert");
+            dialog.setMessage(message);
+            dialog.setPositiveButton("OK", (d, which) -> result.confirm());
+            dialog.show();
+            return true;
+          }
+
+          @Override
+          public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+            MaterialAlertDialogBuilder dialog =
+                new MaterialAlertDialogBuilder(HtmlRunerActivity.this);
+            dialog.setTitle("Confirm");
+            dialog.setMessage(message);
+            dialog.setPositiveButton("OK", (d, which) -> result.confirm());
+            dialog.setNegativeButton("Cancel", (d, which) -> result.cancel());
+            dialog.show();
+            return true;
+          }
+
+          @Override
+          public boolean onShowFileChooser(
+              WebView webView,
+              ValueCallback<Uri[]> filePathCallback,
+              FileChooserParams fileChooserParams) {
+            return super.onShowFileChooser(webView, filePathCallback, fileChooserParams);
+          }
+        });
+
+    bin.web.setDownloadListener(
+        (url, userAgent, contentDisposition, mimetype, contentLength) -> {
+          Intent intent = new Intent(Intent.ACTION_VIEW);
+          intent.setData(Uri.parse(url));
+          startActivity(intent);
+        });
+
+    bin.web.requestFocus(View.FOCUS_DOWN);
   }
 
   public void startInspectMode(WebView _webview) {
@@ -705,7 +897,7 @@ public class HtmlRunerActivity extends BaseCompat {
           hosts();
           return true;
         case KeyEvent.KEYCODE_S:
-          _searchData();
+          showSearchDialog();
           return true;
         case KeyEvent.KEYCODE_R:
           reloadConsoleJs();

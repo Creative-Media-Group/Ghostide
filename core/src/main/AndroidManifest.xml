@@ -307,6 +307,7 @@
       android:windowSoftInputMode="stateHidden" />
     <activity android:name=".activities.FontChakerActivity" />
     <activity android:name=".activities.StreamSoftAppActivity" />
+    <activity android:name=".activities.TrashActivity" />
     <activity
       android:exported="true"
       android:hardwareAccelerated="true"

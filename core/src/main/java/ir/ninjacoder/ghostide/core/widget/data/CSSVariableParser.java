@@ -36,7 +36,6 @@ public class CSSVariableParser {
   }
 
   public void highlightVariables(TextAnalyzeResult result, String cssContent) {
-
     var variables = parseCSSVariables(cssContent);
     highlightVariableUsages(result, cssContent, variables);
   }
@@ -58,18 +57,24 @@ public class CSSVariableParser {
                     CSSExpressionMemberFunction func = (CSSExpressionMemberFunction) member;
 
                     if ("var".equals(func.getFunctionName())) {
-                      CSSExpression innerExpr = func.getExpression(); // نسخه قدیمی
+                      CSSExpression innerExpr = func.getExpression();
                       if (innerExpr != null && !innerExpr.getAllMembers().isEmpty()) {
-                        String varName = innerExpr.getAllMembers().get(0).getAsCSSString().trim();
+                        // دریافت توکن مربوط به نام متغیر (مثلاً --color)
+                        ICSSExpressionMember varNameToken = innerExpr.getAllMembers().get(0);
+                        String varName = varNameToken.getAsCSSString().trim();
 
                         if (variables.containsKey(varName)) {
-                          int line = func.getSourceLocation().getFirstTokenBeginLineNumber();
-                          int col = func.getSourceLocation().getFirstTokenBeginColumnNumber();
+                          
+                          int line =
+                              innerExpr.getSourceLocation().getFirstTokenBeginLineNumber();
+                          int col =
+                              innerExpr.getSourceLocation().getFirstTokenBeginColumnNumber();
 
                           int color = parseColorFromValue(variables.get(varName).value);
 
+                          // هایلایت کردن هر کاراکتر نام متغیر به صورت جداگانه
                           for (int offset = 0; offset < varName.length(); offset++) {
-                            setSpanEFO2(result, line, col , color, true, false);
+                            setSpanEFO2(result, line, col + offset, color, true, false);
                           }
                         }
                       }
@@ -121,15 +126,8 @@ public class CSSVariableParser {
               String property = declaration.getProperty();
               if (property.startsWith("--")) {
                 CSSExpression expression = declaration.getExpression();
-                // استفاده از FirstToken به جای LastToken برای موقعیت دقیق شروع
-                int line =
-                    declaration
-                        .getSourceLocation()
-                        .getFirstTokenBeginLineNumber(); // تبدیل به index 0-based
-                int col =
-                    declaration
-                        .getSourceLocation()
-                        .getFirstTokenBeginColumnNumber(); // تبدیل به index 0-based
+                int line = declaration.getSourceLocation().getFirstTokenBeginLineNumber();
+                int col = declaration.getSourceLocation().getFirstTokenBeginColumnNumber();
                 if (expression != null) {
                   variables.put(
                       property, new VariableInfo(expression.getAsCSSString().trim(), line, col));
@@ -147,7 +145,6 @@ public class CSSVariableParser {
 
   private int parseColorFromValue(String value) {
     try {
-
       if (value.startsWith("#")) {
         if (value.length() == 4) {
           value =

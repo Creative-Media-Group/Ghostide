@@ -89,6 +89,11 @@ public class Music {
   public void release() {
     mediaplayer.release();
     mediaplayer = null;
+    timer.cancel();
+    _timer.purge();
+    _timer.cancel();
+    _timer = null;
+    timer = null;
   }
 
   public boolean isPlaying() {

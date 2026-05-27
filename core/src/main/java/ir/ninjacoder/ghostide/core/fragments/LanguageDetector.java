@@ -1,8 +1,8 @@
 package ir.ninjacoder.ghostide.core.fragments;
 
 import io.github.rosemoe.sora.interfaces.EditorLanguage;
-import io.github.rosemoe.sora.langs.scala.ScalaLanguage;
 import io.github.rosemoe.sora.widget.CodeEditor;
+import io.github.rosemoe.sora.langs.scala.ScalaLanguage;
 import io.github.rosemoe.sora.langs.css3.CSS3Language;
 import io.github.rosemoe.sora.langs.python.PythonLang;
 import io.github.rosemoe.sora.langs.cpp.CppLanguage;
@@ -66,26 +66,15 @@ public class LanguageDetector {
   }
 
   private void init() {
-    // CSS
     put(List.of(".css"), editor -> new CSS3Language((IdeEditor) editor));
-
-    // Python
     put(List.of(".py"), editor -> new PythonLang((IdeEditor) editor));
-
-    // C++
     put(
         List.of(".cpp", ".cxx", ".cc", ".c++", ".h", ".hpp", ".hxx", ".hh", ".inl", ".tcc", ".ipp"),
         editor -> new CppLanguage());
-
-    // HTML
     put(
         List.of(".html", ".htm", ".xhtml", ".shtml", ".shtm"),
         editor -> new HTMLLanguage((IdeEditor) editor));
-
-    // JavaScript
     put(List.of(".js"), editor -> new JavaScriptLanguage(editor));
-
-    // SCSS
     put(
         List.of(".scss"),
         editor -> {
@@ -93,20 +82,10 @@ public class LanguageDetector {
           sass.setSassMod(false);
           return sass;
         });
-
-    // C
     put(List.of(".c"), editor -> new UniversalLanguage(new CDescription()));
-
-    // JSON
     put(List.of(".json"), editor -> new JsonLanguage(editor));
-
-    // Java
     put(List.of(".java"), editor -> new JavaLanguage((IdeEditor) editor));
-
-    // C#
     put(List.of(".cs"), editor -> new CSharpLanguage());
-
-    // XML
     put(
         List.of(".xml"),
         editor -> {
@@ -114,65 +93,25 @@ public class LanguageDetector {
           xml.setSyntaxCheckEnable(true);
           return xml;
         });
-
-    // Ghost
     put(List.of(".ghost"), editor -> new ghostlangs());
-
-    // Ninja
     put(List.of(".ninja"), editor -> new NinjaLang());
-
-    // Shell
     put(List.of(".sh"), editor -> new UniversalLanguage(new ShellDescription()));
-
-    // SVG
     put(List.of(".svg"), editor -> new SvgLang((IdeEditor) editor));
-
-    // Markdown
     put(List.of(".md"), editor -> new MarkDownLang());
-
-    // PHP
     put(List.of(".php"), editor -> new PHPLanguage((IdeEditor) editor));
-
-    // Go
     put(List.of(".go"), editor -> new UniversalLanguage(new GoDescription()));
-
-    // Swift
     put(List.of(".swift"), editor -> new UniversalLanguage(new SwiftDescription()));
-
-    // Ruby
     put(List.of(".rb", ".rbw"), editor -> new UniversalLanguage(new RubyDescription()));
-
-    // Dart
     put(List.of(".dart"), editor -> new DartLang());
-
-    // Kotlin
     put(List.of(".kt"), editor -> new KotlinLanguage());
-
-    // Groovy
     put(List.of(".groovy", ".gradle"), editor -> new GroovyLanguage());
-
-    // Smali
     put(List.of(".smali"), editor -> new SMLang());
-
-    // ANTLR4
     put(List.of(".g4"), editor -> new ANTLRV4Lang());
-
-    // TypeScript
     put(List.of(".ts", ".tsx"), editor -> new TsLang(editor));
-
-    // Properties
     put(List.of(".properties"), editor -> new Propertieslangs());
-
-    // SQL
     put(List.of(".sql"), editor -> new MySqlLang());
-
-    // JavaCC
     put(List.of(".jj"), editor -> new JavaccLang((IdeEditor) editor));
-
-    // GLSL
     put(List.of(".frag"), editor -> new GLSLLang());
-
-    // Sass
     put(
         List.of(".sass"),
         editor -> {
@@ -180,29 +119,13 @@ public class LanguageDetector {
           sass.setSassMod(true);
           return sass;
         });
-
-    // YML
     put(List.of(".yml"), editor -> new YmlLang());
-
-    // JSX
     put(List.of(".jsx"), editor -> new JavaScriptJsxLanguage());
-
-    // Less
     put(List.of(".less"), editor -> new LessLang(editor));
-
-    // Rust
     put(List.of(".rs"), editor -> new RustLang((IdeEditor) editor));
-
-    // Zig
     put(List.of(".zig"), editor -> new ZigLanguage((IdeEditor) editor));
-
-    // Lua
     put(List.of(".lua"), editor -> new LuaLang());
-
-    // TOML
     put(List.of(".toml"), editor -> new TomlLang(editor));
-
-    // Scala
     put(List.of(".scala"), editor -> new ScalaLanguage(editor));
   }
 
@@ -212,14 +135,20 @@ public class LanguageDetector {
     }
   }
 
-  public void detectAndSetLanguage(CodeEditor editor, String filePath) {
-    if (filePath == null) return;
-
+  public EditorLanguage detectLanguageOnly(String filePath, CodeEditor editor) {
+    if (filePath == null) return null;
     String extension = getFileExtension(filePath);
     Function<CodeEditor, EditorLanguage> languageProvider = languageMap.get(extension);
-
     if (languageProvider != null) {
-      editor.setEditorLanguage(languageProvider.apply(editor));
+      return languageProvider.apply(editor);
+    }
+    return null;
+  }
+
+  public void detectAndSetLanguage(CodeEditor editor, String filePath) {
+    EditorLanguage language = detectLanguageOnly(filePath, editor);
+    if (language != null) {
+      editor.setEditorLanguage(language);
     }
   }
 

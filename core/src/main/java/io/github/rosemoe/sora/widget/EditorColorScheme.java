@@ -29,6 +29,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import ir.ninjacoder.ghostide.core.marco.ColorCompat;
 
 /**
  * This class manages the colors of editor. You can use color ids that are not in pre-defined id
@@ -532,6 +533,429 @@ public class EditorColorScheme {
                 break;
             case GHOSTTEXTHINT:
                 color = 0xFF6A6A6A;
+                break;
+            case aliceblue:
+                color = ColorCompat.ALICEBLUE;
+                break;
+            case antiquewhite:
+                color = ColorCompat.ANTIQUEWHITE;
+                break;
+            case aqua:
+                color = ColorCompat.AQUA;
+                break;
+            case aquamarine:
+                color = ColorCompat.AQUAMARINE;
+                break;
+            case azure:
+                color = ColorCompat.AZURE;
+                break;
+            case beige:
+                color = ColorCompat.BEIGE;
+                break;
+            case bisque:
+                color = ColorCompat.BISQUE;
+                break;
+            case black:
+                color = ColorCompat.BLACK;
+                break;
+            case blanchedalmond:
+                color = ColorCompat.BLANCHEDALMOND;
+                break;
+            case blue:
+                color = ColorCompat.BLUE;
+                break;
+            case blueviolet:
+                color = ColorCompat.BLUEVIOLET;
+                break;
+            case brown:
+                color = ColorCompat.BROWN;
+                break;
+            case burlywood:
+                color = ColorCompat.BURLYWOOD;
+                break;
+            case cadetblue:
+                color = ColorCompat.CADETBLUE;
+                break;
+            case chartreuse:
+                color = ColorCompat.CHARTREUSE;
+                break;
+            case chocolate:
+                color = ColorCompat.CHOCOLATE;
+                break;
+            case coral:
+                color = ColorCompat.CORAL;
+                break;
+            case cornflowerblue:
+                color = ColorCompat.CORNFLOWERBLUE;
+                break;
+            case cornsilk:
+                color = ColorCompat.CORNSILK;
+                break;
+            case crimson:
+                color = ColorCompat.CRIMSON;
+                break;
+            case cyan:
+                color = ColorCompat.CYAN;
+                break;
+            case darkblue:
+                color = ColorCompat.DARKBLUE;
+                break;
+            case darkcyan:
+                color = ColorCompat.DARKCYAN;
+                break;
+            case darkgoldenrod:
+                color = ColorCompat.DARKGOLDENROD;
+                break;
+            case darkgray:
+                color = ColorCompat.DARKGRAY;
+                break;
+            case darkgreen:
+                color = ColorCompat.DARKGREEN;
+                break;
+            case darkkhaki:
+                color = ColorCompat.DARKKHAKI;
+                break;
+            case darkmagenta:
+                color = ColorCompat.DARKMAGENTA;
+                break;
+            case darkolivegreen:
+                color = ColorCompat.DARKOLIVEGREEN;
+                break;
+            case darkorange:
+                color = ColorCompat.DARKORANGE;
+                break;
+            case darkorchid:
+                color = ColorCompat.DARKORCHID;
+                break;
+            case darkred:
+                color = ColorCompat.DARKRED;
+                break;
+            case darksalmon:
+                color = ColorCompat.DARKSALMON;
+                break;
+            case darkseagreen:
+                color = ColorCompat.DARKSEAGREEN;
+                break;
+            case darkslateblue:
+                color = ColorCompat.DARKSLATEBLUE;
+                break;
+            case darkslategray:
+                color = ColorCompat.DARKSLATEGRAY;
+                break;
+            case darkturquoise:
+                color = ColorCompat.DARKTURQUOISE;
+                break;
+            case darkviolet:
+                color = ColorCompat.DARKVIOLET;
+                break;
+            case deeppink:
+                color = ColorCompat.DEEPPINK;
+                break;
+            case deepskyblue:
+                color = ColorCompat.DEEPSKYBLUE;
+                break;
+            case dimgray:
+                color = ColorCompat.DIMGRAY;
+                break;
+            case dodgerblue:
+                color = ColorCompat.DODGERBLUE;
+                break;
+            case firebrick:
+                color = ColorCompat.FIREBRICK;
+                break;
+            case floralwhite:
+                color = ColorCompat.FLORALWHITE;
+                break;
+            case forestgreen:
+                color = ColorCompat.FORESTGREEN;
+                break;
+            case fuchsia:
+                color = ColorCompat.FUCHSIA;
+                break;
+            case gainsboro:
+                color = ColorCompat.GAINSBORO;
+                break;
+            case ghostwhite:
+                color = ColorCompat.GHOSTWHITE;
+                break;
+            case gold:
+                color = ColorCompat.GOLD;
+                break;
+            case goldenrod:
+                color = ColorCompat.GOLDENROD;
+                break;
+            case gray:
+                color = ColorCompat.GRAY;
+                break;
+            case green:
+                color = ColorCompat.GREEN;
+                break;
+            case greenyellow:
+                color = ColorCompat.GREENYELLOW;
+                break;
+            case honeydew:
+                color = ColorCompat.HONEYDEW;
+                break;
+            case hotpink:
+                color = ColorCompat.HOTPINK;
+                break;
+            case indianred:
+                color = ColorCompat.INDIANRED;
+                break;
+            case indigo:
+                color = ColorCompat.INDIGO;
+                break;
+            case ivory:
+                color = ColorCompat.IVORY;
+                break;
+            case khaki:
+                color = ColorCompat.KHAKI;
+                break;
+            case lavender:
+                color = ColorCompat.LAVENDER;
+                break;
+            case lavenderblush:
+                color = ColorCompat.LAVENDERBLUSH;
+                break;
+            case lawngreen:
+                color = ColorCompat.LAWNGREEN;
+                break;
+            case lemonchiffon:
+                color = ColorCompat.LEMONCHIFFON;
+                break;
+            case lightblue:
+                color = ColorCompat.LIGHTBLUE;
+                break;
+            case lightcoral:
+                color = ColorCompat.LIGHTCORAL;
+                break;
+            case lightcyan:
+                color = ColorCompat.LIGHTCYAN;
+                break;
+            case lightgoldenrodyellow:
+                color = ColorCompat.LIGHTGOLDENRODYELLOW;
+                break;
+            case lightgray:
+                color = ColorCompat.LIGHTGRAY;
+                break;
+            case lightgreen:
+                color = ColorCompat.LIGHTGREEN;
+                break;
+            case lightpink:
+                color = ColorCompat.LIGHTPINK;
+                break;
+            case lightsalmon:
+                color = ColorCompat.LIGHTSALMON;
+                break;
+            case lightseagreen:
+                color = ColorCompat.LIGHTSEAGREEN;
+                break;
+            case lightskyblue:
+                color = ColorCompat.LIGHTSKYBLUE;
+                break;
+            case lightslategray:
+                color = ColorCompat.LIGHTSLATEGRAY;
+                break;
+            case lightsteelblue:
+                color = ColorCompat.LIGHTSTEELBLUE;
+                break;
+            case lightyellow:
+                color = ColorCompat.LIGHTYELLOW;
+                break;
+            case lime:
+                color = ColorCompat.LIME;
+                break;
+            case limegreen:
+                color = ColorCompat.LIMEGREEN;
+                break;
+            case linen:
+                color = ColorCompat.LINEN;
+                break;
+            case magenta:
+                color = ColorCompat.MAGENTA;
+                break;
+            case maroon:
+                color = ColorCompat.MAROON;
+                break;
+            case mediumaquamarine:
+                color = ColorCompat.MEDIUMAQUAMARINE;
+                break;
+            case mediumblue:
+                color = ColorCompat.MEDIUMBLUE;
+                break;
+            case mediumorchid:
+                color = ColorCompat.MEDIUMORCHID;
+                break;
+            case mediumpurple:
+                color = ColorCompat.MEDIUMPURPLE;
+                break;
+            case mediumseagreen:
+                color = ColorCompat.MEDIUMSEAGREEN;
+                break;
+            case mediumslateblue:
+                color = ColorCompat.MEDIUMSLATEBLUE;
+                break;
+            case mediumspringgreen:
+                color = ColorCompat.MEDIUMSPRINGGREEN;
+                break;
+            case mediumturquoise:
+                color = ColorCompat.MEDIUMTURQUOISE;
+                break;
+            case mediumvioletred:
+                color = ColorCompat.MEDIUMVIOLETRED;
+                break;
+            case midnightblue:
+                color = ColorCompat.MIDNIGHTBLUE;
+                break;
+            case mintcream:
+                color = ColorCompat.MINTCREAM;
+                break;
+            case mistyrose:
+                color = ColorCompat.MISTYROSE;
+                break;
+            case moccasin:
+                color = ColorCompat.MOCCASIN;
+                break;
+            case navajowhite:
+                color = ColorCompat.NAVAJOWHITE;
+                break;
+            case navy:
+                color = ColorCompat.NAVY;
+                break;
+            case oldlace:
+                color = ColorCompat.OLDLACE;
+                break;
+            case olive:
+                color = ColorCompat.OLIVE;
+                break;
+            case olivedrab:
+                color = ColorCompat.OLIVEDRAB;
+                break;
+            case orange:
+                color = ColorCompat.ORANGE;
+                break;
+            case orangered:
+                color = ColorCompat.ORANGERED;
+                break;
+            case orchid:
+                color = ColorCompat.ORCHID;
+                break;
+            case palegoldenrod:
+                color = ColorCompat.PALEGOLDENROD;
+                break;
+            case palegreen:
+                color = ColorCompat.PALEGREEN;
+                break;
+            case paleturquoise:
+                color = ColorCompat.PALETURQUOISE;
+                break;
+            case palevioletred:
+                color = ColorCompat.PALEVIOLETRED;
+                break;
+            case papayawhip:
+                color = ColorCompat.PAPAYAWHIP;
+                break;
+            case peachpuff:
+                color = ColorCompat.PEACHPUFF;
+                break;
+            case peru:
+                color = ColorCompat.PERU;
+                break;
+            case pink:
+                color = ColorCompat.PINK;
+                break;
+            case plum:
+                color = ColorCompat.PLUM;
+                break;
+            case powderblue:
+                color = ColorCompat.POWDERBLUE;
+                break;
+            case purple:
+                color = ColorCompat.PURPLE;
+                break;
+            case rebeccapurple:
+                color = ColorCompat.REBECCAPURPLE;
+                break;
+            case red:
+                color = ColorCompat.RED;
+                break;
+            case rosybrown:
+                color = ColorCompat.ROSYBROWN;
+                break;
+            case royalblue:
+                color = ColorCompat.ROYALBLUE;
+                break;
+            case saddlebrown:
+                color = ColorCompat.SADDLEBROWN;
+                break;
+            case salmon:
+                color = ColorCompat.SALMON;
+                break;
+            case sandybrown:
+                color = ColorCompat.SANDYBROWN;
+                break;
+            case seagreen:
+                color = ColorCompat.SEAGREEN;
+                break;
+            case seashell:
+                color = ColorCompat.SEASHELL;
+                break;
+            case sienna:
+                color = ColorCompat.SIENNA;
+                break;
+            case silver:
+                color = ColorCompat.SILVER;
+                break;
+            case skyblue:
+                color = ColorCompat.SKYBLUE;
+                break;
+            case slateblue:
+                color = ColorCompat.SLATEBLUE;
+                break;
+            case slategray:
+                color = ColorCompat.SLATEGRAY;
+                break;
+            case snow:
+                color = ColorCompat.SNOW;
+                break;
+            case springgreen:
+                color = ColorCompat.SPRINGGREEN;
+                break;
+            case steelblue:
+                color = ColorCompat.STEELBLUE;
+                break;
+            case tan:
+                color = ColorCompat.TAN;
+                break;
+            case teal:
+                color = ColorCompat.TEAL;
+                break;
+            case thistle:
+                color = ColorCompat.THISTLE;
+                break;
+            case tomato:
+                color = ColorCompat.TOMATO;
+                break;
+            case turquoise:
+                color = ColorCompat.TURQUOISE;
+                break;
+            case violet:
+                color = ColorCompat.VIOLET;
+                break;
+            case wheat:
+                color = ColorCompat.WHEAT;
+                break;
+            case white:
+                color = ColorCompat.WHITE;
+                break;
+            case whitesmoke:
+                color = ColorCompat.WHITESMOKE;
+                break;
+            case yellow:
+                color = ColorCompat.YELLOW;
+                break;
+            case yellowgreen:
+                color = ColorCompat.YELLOWGREEN;
                 break;
         }
 

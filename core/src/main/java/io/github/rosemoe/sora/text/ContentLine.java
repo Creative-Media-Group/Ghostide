@@ -38,7 +38,7 @@ public class ContentLine implements CharSequence, GetChars {
   @UnsupportedUserUsage public float[] widthCache;
 
   public long timestamp;
-  private int length;
+  protected int length;
 
   /** Id in BinaryHeap */
   private int id;

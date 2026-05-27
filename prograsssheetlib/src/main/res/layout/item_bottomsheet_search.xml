@@ -1,126 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:layout_width="match_parent"
+    android:padding="16dp"
+    android:orientation="vertical">
+
     <com.google.android.material.textfield.TextInputLayout
-        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Search..."
-    >
+        android:layout_width="match_parent"
+        android:hint="Search...">
 
         <EditText
-            android:id="@+id/search_input"
-            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_width="match_parent"
             android:imeOptions="actionSearch"
+            android:maxLines="1"
             android:inputType="text"
-            android:maxLines="1" />
+            android:id="@+id/search_input" />
 
     </com.google.android.material.textfield.TextInputLayout>
 
     <LinearLayout
-        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_width="match_parent"
         android:orientation="horizontal"
         android:layout_marginTop="8dp">
 
         <CheckBox
-            android:id="@+id/regex_check"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
+            android:id="@+id/regex_check"
             android:text="Regex" />
 
         <CheckBox
-            android:id="@+id/case_check"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
             android:layout_marginStart="8dp"
+            android:id="@+id/case_check"
             android:text="Case" />
 
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_width="match_parent"
         android:orientation="horizontal"
         android:layout_marginTop="8dp">
 
         <CheckBox
-            android:id="@+id/file_check"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
+            android:id="@+id/file_check"
             android:text="Files" />
 
         <CheckBox
-            android:id="@+id/folder_check"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
             android:layout_marginStart="8dp"
+            android:id="@+id/folder_check"
             android:text="Folders" />
 
         <CheckBox
-            android:id="@+id/hidden_check"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
             android:layout_marginStart="8dp"
+            android:id="@+id/hidden_check"
             android:text="Hidden" />
+        <CheckBox
+            android:layout_marginStart="8dp"
+            android:text="searchText"
+            android:id="@+id/searchTextMod"
+            android:layout_height="wrap_content"
+            android:layout_width="wrap_content" />
 
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_width="match_parent"
         android:orientation="horizontal"
         android:layout_marginTop="16dp">
 
         <Button
-            android:id="@+id/search_button"
-            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Search"
+            android:layout_width="0dp"
+            android:layout_marginEnd="8dp"
             style="?attr/materialButtonTonalStyle"
-            android:layout_marginEnd="8dp" />
+            android:layout_weight="1"
+            android:id="@+id/search_button"
+            android:text="Search" />
 
         <Button
-            android:id="@+id/stop_button"
-            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:visibility="gone"
             android:layout_weight="1"
-            android:text="Stop"
-            android:visibility="gone" />
+            android:id="@+id/stop_button"
+            android:text="Stop" />
 
     </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/progress_bar"
-        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_width="match_parent"
+        android:visibility="gone"
         android:indeterminate="true"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/progress_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/results_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:id="@+id/progress_bar" />
+
+    <TextView
+        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:visibility="gone"
+        android:layout_marginTop="4dp"
+        android:id="@+id/progress_text" />
+
+    <TextView
+        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:layout_marginTop="8dp"
+        android:id="@+id/results_text"
         android:text="Results: 0" />
 
     <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/results_list"
-        android:layout_width="match_parent"
         android:layout_height="300dp"
-        android:layout_marginTop="8dp" />
+        android:layout_width="match_parent"
+        android:layout_marginTop="8dp"
+        android:id="@+id/results_list" />
 
 </LinearLayout>

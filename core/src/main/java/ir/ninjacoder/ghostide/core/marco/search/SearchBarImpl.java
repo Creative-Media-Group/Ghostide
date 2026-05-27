@@ -6,6 +6,7 @@ import com.ninjacoder.jgit.search.SearchBar;
 import com.skydoves.powermenu.MenuAnimation;
 import com.skydoves.powermenu.PowerMenu;
 import com.skydoves.powermenu.PowerMenuItem;
+import ir.ninjacoder.ghostide.core.activities.FileManagerActivity;
 import ir.ninjacoder.ghostide.core.utils.ObjectUtils;
 
 public class SearchBarImpl {
@@ -18,7 +19,7 @@ public class SearchBarImpl {
     this.main = main;
   }
 
-  public void bindSearch() {
+  public void bindSearch(FileManagerActivity ac) {
     menu = new PowerMenu.Builder(search.getContext()).setIsMaterial(true).build();
     updateMenuItems();
     menu.setOnMenuItemClickListener(
@@ -30,15 +31,17 @@ public class SearchBarImpl {
             } else {
               search.show();
             }
-             menu.dismiss();
+            menu.dismiss();
             updateMenuItems();
+          } else if (pos == 1) {
+            ac.addHistoryFragmentBottomSheet();
           }
         });
     menu.setShowBackground(false);
     menu.setAnimation(MenuAnimation.DROP_DOWN);
     menu.setMenuRadius(20);
-    menu.setMenuColor(MaterialColors.getColor(search.getContext(),ObjectUtils.colorSurface,0));
-    menu.setTextColor(MaterialColors.getColor(search.getContext(),ObjectUtils.colorPrimary,0));
+    menu.setMenuColor(MaterialColors.getColor(search.getContext(), ObjectUtils.colorSurface, 0));
+    menu.setTextColor(MaterialColors.getColor(search.getContext(), ObjectUtils.colorPrimary, 0));
     menu.showAsDropDown(main);
   }
 
@@ -47,6 +50,7 @@ public class SearchBarImpl {
     boolean currentlyShowing = search.isShow();
     String menuText = currentlyShowing ? "hide Search" : "show search";
     menu.addItem(new PowerMenuItem(menuText));
+    menu.addItem(new PowerMenuItem("history"));
     if (menu.isShowing()) {
       menu.dismiss();
       menu.showAsDropDown(main);

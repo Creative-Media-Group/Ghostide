@@ -1,25 +1,21 @@
 package io.github.rosemoe.sora.widget.diagnostics;
 
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
-
-import com.blankj.utilcode.util.ClipboardUtils;
 import com.google.android.material.card.MaterialCardView;
-
 import com.google.android.material.color.MaterialColors;
 import io.github.rosemoe.sora.event.ContentChangeEvent;
 import io.github.rosemoe.sora.widget.CodeEditor;
 import io.github.rosemoe.sora.widget.EditorColorScheme;
 import io.github.rosemoe.sora.widget.EditorPopupWindow;
 import io.github.rosemoe.sora.diagnostics.Diagnostic;
-
 import ir.ninjacoder.ghostide.core.R;
 import ir.ninjacoder.ghostide.core.utils.ObjectUtils;
 import java.util.List;
@@ -29,17 +25,16 @@ public class DiagnosticPopupWindow extends EditorPopupWindow {
 
   private final CodeEditor mEditor;
   private final Handler uiHandler;
-
   private MaterialCardView card;
-  private LinearLayout container;
-  private ImageView btnCopy;
+  private MarkDownTextView diagnosticText;
+  private TextView actionButton;
+  private ScrollView scrollView;
   private View rootView;
   private List<Diagnostic> currentDiagnostics = new ArrayList<>();
   private boolean isViewPrepared = false;
 
   public DiagnosticPopupWindow(CodeEditor mEditor) {
     super(mEditor, FEATURE_SCROLL_AS_CONTENT | FEATURE_SHOW_OUTSIDE_VIEW_ALLOWED);
-
     this.mEditor = mEditor;
     this.uiHandler = new Handler(Looper.getMainLooper());
     subscribeEditorEvents();
@@ -51,34 +46,52 @@ public class DiagnosticPopupWindow extends EditorPopupWindow {
 
   private void prepareViewIfNeeded() {
     if (isViewPrepared) return;
-
     if (Looper.myLooper() != Looper.getMainLooper()) {
       uiHandler.post(this::prepareViewIfNeeded);
       return;
     }
-
     rootView =
         LayoutInflater.from(mEditor.getContext())
             .inflate(R.layout.diagnostic_popup_layout, null, false);
-
     setContentView(rootView);
     card = rootView.findViewById(R.id.diagnostic_card);
-    container = rootView.findViewById(R.id.diagnostic_container);
-    btnCopy = rootView.findViewById(R.id.btn_copy);
-
+    diagnosticText = rootView.findViewById(R.id.diagnostic_text);
+    actionButton = rootView.findViewById(R.id.action_button);
+    scrollView = rootView.findViewById(R.id.scroll_view);
     applyColorScheme();
-    setupCopyButton();
-
+    setupActionButton();
     isViewPrepared = true;
   }
 
-  private void setupCopyButton() {
-    btnCopy.setOnClickListener(
-        v -> {
-          if (!currentDiagnostics.isEmpty()) {
-            ClipboardUtils.copyText(currentDiagnostics.get(0).getText());
-          }
-        });
+  private void setupActionButton() {
+    if (!currentDiagnostics.isEmpty()) {
+      var fixitem = currentDiagnostics.get(0).getFix();
+      if (fixitem != null) {
+        actionButton.setText(fixitem.title);
+        actionButton.setOnClickListener(fixitem.click);
+        actionButton.setVisibility(View.VISIBLE);
+      } else {
+        actionButton.setVisibility(View.GONE);
+      }
+    }
+  }
+
+  private float[] getErrorPosition(int start, int end) {
+    try {
+      int line = mEditor.getCursor().getLeftLine();
+      int column = start - mEditor.getCursor().getLeftColumn();
+
+      float scrollX = mEditor.getScrollX();
+      float scrollY = mEditor.getScrollY();
+
+      float x = mEditor.getOffsetX() - scrollX;
+      float y = mEditor.getRowHeight() * line - scrollY;
+      y += mEditor.getRowHeight();
+
+      return new float[] {x, y};
+    } catch (Exception e) {
+      return new float[] {0, 0};
+    }
   }
 
   public void showAtPosition(List<Diagnostic> diagnostics, float screenX, float screenY) {
@@ -86,27 +99,30 @@ public class DiagnosticPopupWindow extends EditorPopupWindow {
       uiHandler.post(() -> showAtPosition(diagnostics, screenX, screenY));
       return;
     }
-
     if (diagnostics == null || diagnostics.isEmpty()) {
       dismiss();
       return;
     }
-
     currentDiagnostics.clear();
     currentDiagnostics.addAll(diagnostics);
-
     prepareViewIfNeeded();
-    if (!isViewPrepared || container == null || rootView == null) return;
+    if (!isViewPrepared || diagnosticText == null || rootView == null) return;
     if (getPopup().getContentView() != rootView) {
       setContentView(rootView);
     }
-    container.removeAllViews();
-    addDiagnosticView(diagnostics.get(0));
+
+    Diagnostic mainDiagnostic = diagnostics.get(0);
+    addDiagnosticView(mainDiagnostic);
+    setupActionButton();
     applyColorScheme();
+
+    float[] pos = getErrorPosition(mainDiagnostic.getStart(), mainDiagnostic.getEnd());
+    float finalX = pos[0];
+    float finalY = pos[1];
+
     rootView.measure(
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-
     int width = rootView.getMeasuredWidth();
     int height = rootView.getMeasuredHeight();
     int maxWidth = (int) (mEditor.getWidth() * 0.8);
@@ -114,85 +130,111 @@ public class DiagnosticPopupWindow extends EditorPopupWindow {
     width = Math.min(Math.max(width, (int) (mEditor.getDpUnit() * 200)), maxWidth);
     height = Math.min(Math.max(height, (int) (mEditor.getDpUnit() * 80)), maxHeight);
     setSize(width, height);
-    float finalX, finalY;
-    if (screenX + width > mEditor.getWidth()) {
-      finalX = screenX - width;
-    } else {
-      finalX = screenX;
+
+    if (finalX + width > mEditor.getWidth()) {
+      finalX = finalX - width;
     }
     finalX = Math.max(0, finalX);
-    finalY = screenY + mEditor.getRowHeight() * 1.5f;
+
     if (finalY + height > mEditor.getHeight()) {
-      finalY = screenY - height - mEditor.getRowHeight() * 0.5f;
+      finalY =
+          mEditor.getRowHeight() * (mEditor.getCursor().getIndexer().getCharLine(mainDiagnostic.getStart()))
+              - height
+              - mEditor.getScrollY();
     }
     finalY = Math.max(mEditor.getRowHeight() * 0.5f, finalY);
+
     if (mEditor.getTextActionWindow().isShowing() || mEditor.getAutoCompleteWindow().isShowing()) {
       dismiss();
       return;
     }
-
     setLocationAbsolutely((int) finalX, (int) finalY);
     show();
   }
 
   private void addDiagnosticView(Diagnostic diagnostic) {
-    TextView tvMessage = new TextView(mEditor.getContext());
-    tvMessage.setText(diagnostic.getText());
-    tvMessage.setTextColor(MaterialColors.getColor(tvMessage, ObjectUtils.colorOnSurface));
-    tvMessage.setTextSize(14);
-    tvMessage.setPadding(
-        (int) (mEditor.getDpUnit() * 8),
-        (int) (mEditor.getDpUnit() * 6),
-        (int) (mEditor.getDpUnit() * 8),
-        (int) (mEditor.getDpUnit() * 6));
-    tvMessage.setMaxWidth((int) (mEditor.getDpUnit() * 250));
-    tvMessage.setMaxLines(3);
-    tvMessage.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    if (container.getChildCount() > 0) {
-      View divider = new View(mEditor.getContext());
-      divider.setLayoutParams(
-          new LinearLayout.LayoutParams(
-              ViewGroup.LayoutParams.MATCH_PARENT, (int) mEditor.getDpUnit()));
-      divider.setBackgroundColor(0x1A000000);
-      container.addView(divider);
-    }
+    diagnosticText.setMarkdown(diagnostic.getText());
 
-    container.addView(tvMessage);
+    int textColor;
+    switch (diagnostic.getState()) {
+      case ERROR:
+        textColor = Color.parseColor("#FFCBCB");
+        break;
+      case WARNING:
+        textColor = Color.parseColor("#F6C59A");
+        break;
+      case TYPO:
+        textColor = Color.parseColor("#A2FBA7");
+        break;
+      case DEPRECATED:
+        textColor = Color.parseColor("#D5D5D5");
+        break;
+      case UNUSED:
+        textColor = Color.parseColor("#E3B4FF");
+        break;
+      case UNUSEDWAVE:
+        textColor = Color.parseColor("#B6F9FF");
+        break;
+      case SPELLMOD:
+        textColor = Color.parseColor("#D8FFDA");
+        break;
+      case NONE:
+      default:
+        textColor = MaterialColors.getColor(diagnosticText, ObjectUtils.colorOnSurface);
+        break;
+    }
+    diagnosticText.setTextColor(textColor);
   }
 
   public void applyColorScheme() {
     if (card == null) return;
-    int colorNormal;
+
+    int colorBackground;
     int colorStroke;
-    switch (currentDiagnostics.get(0).getState()) {
-      case ERROR:
-        {
-          colorNormal = Color.parseColor("#ffff0023");
-          colorStroke = Color.parseColor("#FFFF8C8C");
+
+    if (currentDiagnostics.isEmpty()) {
+      colorBackground = mEditor.getColorScheme().getColor(EditorColorScheme.AUTO_COMP_PANEL_BG);
+      colorStroke = mEditor.getColorScheme().getColor(EditorColorScheme.AUTO_COMP_PANEL_CORNER);
+    } else {
+      switch (currentDiagnostics.get(0).getState()) {
+        case ERROR:
+          colorBackground = Color.parseColor("#FF0000");
+          colorStroke = Color.parseColor("#FFBEBE");
           break;
-        }
-      case WARNING:
-        {
-          colorNormal = Color.parseColor("#FFFFDD00");
-          colorStroke = Color.parseColor("#FFFFE883");
+        case WARNING:
+          colorBackground = Color.parseColor("#FFD13D");
+          colorStroke = Color.parseColor("#FFEDB3");
           break;
-        }
-      case TYPO:
-        {
-          colorNormal = Color.parseColor("#FF11FF00");
-          colorStroke = Color.parseColor("#FF8BFF83");
+        case TYPO:
+          colorBackground = Color.parseColor("#00C30F");
+          colorStroke = Color.parseColor("#C6FFC9");
           break;
-        }
-      case NONE:
-      default:
-        {
-          colorNormal = mEditor.getColorScheme().getColor(EditorColorScheme.AUTO_COMP_PANEL_BG);
+        case DEPRECATED:
+          colorBackground = Color.parseColor("#6F6F6F");
+          colorStroke = Color.parseColor("#D5D5D5");
+          break;
+        case UNUSED:
+          colorBackground = Color.parseColor("#B200CB");
+          colorStroke = Color.parseColor("#E5ABEF");
+          break;
+        case UNUSEDWAVE:
+          colorBackground = Color.parseColor("#69DDEC");
+          colorStroke = Color.parseColor("#D5F1F5");
+          break;
+        case SPELLMOD:
+          colorBackground = Color.parseColor("#00A908");
+          colorStroke = Color.parseColor("#E2FFE4");
+          break;
+        case NONE:
+        default:
+          colorBackground = mEditor.getColorScheme().getColor(EditorColorScheme.AUTO_COMP_PANEL_BG);
           colorStroke = mEditor.getColorScheme().getColor(EditorColorScheme.AUTO_COMP_PANEL_CORNER);
           break;
-        }
+      }
     }
-    card.setCardBackgroundColor(colorNormal);
-    card.setStrokeColor(colorStroke);
+
+    card.setCardBackgroundColor(colorStroke);
+    card.setStrokeColor(colorBackground);
     card.setStrokeWidth((int) mEditor.getDpUnit());
     card.setRadius(mEditor.getDpUnit() * 8);
   }

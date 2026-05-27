@@ -1,53 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView 
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/diagnostic_card"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@+id/diagnostic_card"
+  android:layout_width="wrap_content"
+  android:layout_height="wrap_content"
+  android:layout_margin="4dp"
+  app:cardCornerRadius="8dp"
+  app:cardElevation="4dp"
+  app:cardUseCompatPadding="true">
+
+  <LinearLayout
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_margin="4dp"
-    app:cardCornerRadius="8dp"
-    app:cardElevation="4dp"
-    app:cardUseCompatPadding="true">
+    android:orientation="vertical"
+    android:padding="8dp">
 
-    <LinearLayout
+    <ScrollView
+      android:id="@+id/scroll_view"
+      android:layout_width="wrap_content"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:maxHeight="200dp"
+      android:scrollbars="vertical"
+      android:fillViewport="true">
+
+      <io.github.rosemoe.sora.widget.diagnostics.MarkDownTextView
+        android:id="@+id/diagnostic_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="8dp">
+        android:textSize="14sp"
+        android:padding="4dp"
+        android:maxWidth="300dp" />
 
-        <LinearLayout
-            android:id="@+id/diagnostic_container"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
+    </ScrollView>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="8dp"
-            android:gravity="end">
+    <TextView
+      android:id="@+id/action_button"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:textSize="12sp"
+      android:textColor="?attr/colorPrimary"
+      android:padding="4dp"
+      android:gravity="center"
+      android:clickable="true"
+      android:focusable="true"
+      android:background="?attr/selectableItemBackground"
+      android:text="Action" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="copy_all"
-                android:textSize="12sp"
-                android:textColor="?attr/colorPrimary"
-                android:padding="4dp" />
-
-            <ImageView
-                android:id="@+id/btn_copy"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_marginStart="4dp"
-               
-                android:contentDescription="copy_all_diagnostics"
-                android:tint="?attr/colorPrimary" />
-
-        </LinearLayout>
-
-    </LinearLayout>
+  </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

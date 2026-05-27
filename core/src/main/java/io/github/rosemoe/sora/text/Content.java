@@ -28,6 +28,7 @@ import androidx.annotation.NonNull;
 import java.util.ArrayList;
 import java.util.List;
 
+
 /**
  * This class saves the text content for editor and maintains line widths
  *
@@ -53,6 +54,7 @@ public class Content implements CharSequence {
   private Cursor mCursor;
   private LineRemoveListener mLineListener;
   private int scrollX;
+  
   private int scrollY;
 
   /** This constructor will create a Content object with no text */
@@ -822,4 +824,28 @@ public class Content implements CharSequence {
   public void setScrollY(int scrollY) {
     this.scrollY = scrollY;
   }
+ 
+
+/**
+ * Creates a Content object directly from a string, without per-line insert overhead.
+ * This is much faster for large texts.
+ */
+@NonNull
+public static Content fromStringFast(@NonNull String text) {
+    Content c = new Content();
+    c.setUndoEnabled(false);
+    String[] lines = text.split("\n", -1);
+    c.mLines.clear();
+    c.mTextLength = text.length();
+    
+    for (String line : lines) {
+        ContentLine cl = new ContentLine();
+        cl.value = line.toCharArray();
+        cl.length = line.length();
+        c.mLines.add(cl);
+    }
+    
+    c.setUndoEnabled(true);
+    return c;
+}
 }

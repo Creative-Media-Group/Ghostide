@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.LayoutInflater;
+import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,15 +15,21 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ImageView;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 import com.blankj.utilcode.util.ThreadUtils;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import io.github.rosemoe.sora.langs.EmptyLanguage;
+import io.github.rosemoe.sora.text.Content;
+import android.os.Handler;
+import android.os.Looper;
 import ir.ninjacoder.ghostide.core.editor.EditorUtil;
+import ir.ninjacoder.ghostide.core.viewmodel.EditorViewModel;
 import org.benf.cfr.reader.api.CfrDriver;
 import org.benf.cfr.reader.api.OutputSinkFactory;
 import org.benf.cfr.reader.api.SinkReturns;
@@ -38,7 +45,6 @@ import io.github.rosemoe.sora.event.ClickEvent;
 import io.github.rosemoe.sora.event.ContentChangeEvent;
 import io.github.rosemoe.sora.langs.java.JavaLanguage;
 import io.github.rosemoe.sora.widget.EditorColorScheme;
-
 import ir.ninjacoder.ghostide.core.IdeEditor;
 import ir.ninjacoder.ghostide.core.R;
 import ir.ninjacoder.ghostide.core.spell.SpellCheckerManager;
@@ -60,6 +66,7 @@ public class EditorFragment extends Fragment {
   private boolean isAutoSaveEnabled = false;
   private SharedPreferences.OnSharedPreferenceChangeListener uiPrefListener;
   private SpellCheckerManager spellChecker;
+  private EditorViewModel viewModel;
 
   public interface OnEditorListener {
     void onEditorReady(EditorFragment fragment, IdeEditor editor);
@@ -102,6 +109,10 @@ public class EditorFragment extends Fragment {
     webViewPreview = view.findViewById(R.id.webview_preview);
     iconAuthor = view.findViewById(R.id.iconAuthor);
     proanjctor = view.findViewById(R.id.proanjctor);
+
+    viewModel = new ViewModelProvider(this).get(EditorViewModel.class);
+    setupViewModelObservers();
+
     setupEditor();
     setupWebView();
     return view;
@@ -111,6 +122,40 @@ public class EditorFragment extends Fragment {
   public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
     super.onViewCreated(view, savedInstanceState);
     setupInstantAutoSave();
+  }
+
+  private void setupViewModelObservers() {
+    viewModel.getIsLoading().observe(getViewLifecycleOwner(), this::showProgress);
+
+    viewModel
+        .getError()
+        .observe(
+            getViewLifecycleOwner(),
+            error -> {
+              if (error != null && editor != null) {
+                editor.setText("Error loading file:\n" + error);
+                showProgress(false);
+              }
+            });
+
+    viewModel
+        .getPlainText()
+        .observe(
+            getViewLifecycleOwner(),
+            text -> {
+              if (text != null && editor != null && !text.equals(editor.getText().toString())) {
+                editor.setEditorLanguage(new EmptyLanguage());
+                editor.setText(Content.fromStringFast(text));
+                new Handler(Looper.getMainLooper())
+                    .postDelayed(
+                        () -> {
+                          if (filePath != null && !filePath.endsWith(".class")) {
+                            detectLanguageInBackground(filePath);
+                          }
+                        },
+                        100);
+              }
+            });
   }
 
   private void setupInstantAutoSave() {
@@ -135,15 +180,13 @@ public class EditorFragment extends Fragment {
 
   private void applyUiSettings() {
     if (editor == null) return;
-
     boolean stickyEnabled = setfont.getBoolean("seek", false);
     boolean miniMapEnabled = setfont.getBoolean("minimap", false);
-
     editor.setStickyScrollEnabled(stickyEnabled);
     editor.setMiniMapEnabled(miniMapEnabled);
   }
 
-  private SharedPreferences.OnSharedPreferenceChangeListener autoSavePrefListener =
+  private final SharedPreferences.OnSharedPreferenceChangeListener autoSavePrefListener =
       (sp, key) -> {
         if (key.equals("getAutoSave")) {
           isAutoSaveEnabled = sp.getString("getAutoSave", "").equals("true");
@@ -170,29 +213,12 @@ public class EditorFragment extends Fragment {
     themeForJson2.setThemeCodeEditor(editor, themeMap, false, requireActivity());
     setupFont();
     EditorUtil.setClick(editor);
-
-    editor.setKeyboardOperation(
-        new IdeEditor.OnKeyboardOperation() {
-          @Override
-          public void Enter() {}
-
-          @Override
-          public void Removed() {}
-
-          @Override
-          public void Space() {}
-
-          @Override
-          public void Tab() {}
-        });
-
     editor
         .getColorScheme()
         .setColor(EditorColorScheme.MATCHED_TEXT_BACKGROUND, Color.parseColor("#75800F31"));
-
     spellChecker = new SpellCheckerManager(editor);
     spellChecker.init(requireActivity());
-
+    spellChecker.setEnabled(false);
     editor.subscribeEvent(
         ContentChangeEvent.class,
         (event, subscribe) -> {
@@ -204,7 +230,7 @@ public class EditorFragment extends Fragment {
               }
             }
             instantSaveIfEnabled();
-            spellChecker.checkSpelling();
+            if (spellChecker != null) spellChecker.checkSpelling();
           }
         });
 
@@ -236,14 +262,11 @@ public class EditorFragment extends Fragment {
             new ThreadUtils.SimpleTask<String>() {
               @Override
               public void onFail(Throwable arg0) {
-                super.onFail(arg0);
                 showProgress(false);
                 if (getActivity() != null) {
                   getActivity()
                       .runOnUiThread(
-                          () -> {
-                            editor.setText("خطا در دیکامپایل: " + arg0.getMessage());
-                          });
+                          () -> editor.setText("Error decompiling: " + arg0.getMessage()));
                 }
               }
 
@@ -256,7 +279,7 @@ public class EditorFragment extends Fragment {
                           () -> {
                             editor.setText(arg0);
                             editor.setEditorLanguage(new JavaLanguage(editor));
-                            spellChecker.checkSpelling();
+                            if (spellChecker != null) spellChecker.checkSpelling();
                           });
                 }
               }
@@ -267,9 +290,8 @@ public class EditorFragment extends Fragment {
               }
             });
       } else {
-        detectLanguage(filePath);
-        loadFileContent(filePath);
-        editor.postDelayedInLifecycle(() -> spellChecker.checkSpelling(), 500);
+        viewModel.setCurrentFilePath(filePath);
+        viewModel.loadFile(filePath);
       }
     }
 
@@ -281,8 +303,30 @@ public class EditorFragment extends Fragment {
     }
   }
 
+  private void detectLanguageInBackground(String path) {
+    new Thread(
+            () -> {
+              try {
+                var language = LanguageDetector.getInstance().detectLanguageOnly(path, editor);
+                if (getActivity() != null) {
+                  getActivity()
+                      .runOnUiThread(
+                          () -> {
+                            if (editor != null && language != null) {
+                              editor.setEditorLanguage(language);
+                            }
+                          });
+                }
+              } catch (Exception e) {
+                e.printStackTrace();
+              }
+            })
+        .start();
+  }
+
   private void showSpellingDialog(Diagnostic diagnostic) {
     String text = diagnostic.getText();
+    var fixitem = diagnostic.getFix();
     if (text.startsWith(SpellCheckerManager.SPELL_CHECK_TAG)) {
       text = text.substring(SpellCheckerManager.SPELL_CHECK_TAG.length());
     }
@@ -292,37 +336,43 @@ public class EditorFragment extends Fragment {
     if (word.isEmpty()) {
       word = "unknown";
     }
-    String[] suggestions = spellChecker.getSuggestionsForPosition(diagnostic.getStart());
-    var builder = new MaterialAlertDialogBuilder(requireActivity());
-    builder.setTitle(word);
-    if (suggestions != null && suggestions.length > 0) {
-      builder.setItems(
-          suggestions,
-          (dialog, which) -> {
-            editor
-                .getText()
-                .replace(
-                    diagnostic.getStart(),
-                    editor.getCursor().getRightColumn(),
-                    diagnostic.getEnd(),
-                    editor.getCursor().getLeftColumn(),
-                    suggestions[which]);
 
-            spellChecker.checkSpelling();
-          });
-    }
-    builder.setNeutralButton(
-        "Ignore",
-        (dialog, which) -> {
-          spellChecker.addToIgnoreList(word);
-        });
-    builder.setPositiveButton(
-        "Add to dictionary",
-        (dialog, which) -> {
-          spellChecker.addToUserDictionary(requireActivity(), word);
-        });
-    builder.setNegativeButton("Cancel", null);
-    builder.show();
+    String[] suggestions = spellChecker.getSuggestionsForPosition(diagnostic.getStart());
+    fixitem.click =
+        view -> {
+          PopupMenu popup = new PopupMenu(requireContext(), view);
+          Menu menu = popup.getMenu();
+          menu.add(0, -1, 0, word).setEnabled(false);
+          if (suggestions != null && suggestions.length > 0) {
+            for (int i = 0; i < suggestions.length; i++) {
+              final String suggestion = suggestions[i];
+              menu.add(1, i, i, suggestion);
+            }
+          }
+          menu.add(2, 100, 100, "Ignore");
+          menu.add(2, 101, 101, "Add to dictionary");
+          if (fixitem != null && fixitem.title != null && !fixitem.title.isEmpty()) {
+            menu.add(2, 102, 102, fixitem.title);
+          }
+          popup.setOnMenuItemClickListener(
+              item -> {
+                int itemId = item.getItemId();
+                if (item.getGroupId() == 1 && suggestions != null && itemId < suggestions.length) {
+                  spellChecker.checkSpelling();
+                  return true;
+                }
+                switch (itemId) {
+                  case 100:
+                    spellChecker.addToIgnoreList(word);
+                    return true;
+                  case 101:
+                    spellChecker.addToUserDictionary(requireActivity(), word);
+                    return true;
+                }
+                return false;
+              });
+          popup.show();
+        };
   }
 
   private void setupFont() {
@@ -347,19 +397,6 @@ public class EditorFragment extends Fragment {
     }
     if (setfont.contains("fontsize")) {
       editor.setTextSize(setfont.getFloat("fontsize", 16));
-    }
-  }
-
-  private void detectLanguage(String path) {
-    LanguageDetector.getInstance().detectAndSetLanguage(editor, path);
-}
-
-  private void loadFileContent(String path) {
-    try {
-      String content = FileUtil.readFile(path);
-      editor.setText(content);
-    } catch (Throwable e) {
-      editor.setText("خطا در خواندن فایل: " + e.toString());
     }
   }
 
@@ -406,6 +443,9 @@ public class EditorFragment extends Fragment {
     if (proanjctor != null) {
       proanjctor.setVisibility(show ? View.VISIBLE : View.GONE);
     }
+    if (editor != null) {
+      editor.setVisibility(show ? View.GONE : View.VISIBLE);
+    }
   }
 
   public void updateTheme(HashMap<String, Object> newTheme) {
@@ -418,11 +458,7 @@ public class EditorFragment extends Fragment {
 
   private static String decompileClass(File classFile) {
     final StringBuilder result = new StringBuilder();
-
-    if (!classFile.exists()) {
-      return "فایل یافت نشد!";
-    }
-
+    if (!classFile.exists()) return "File not found!";
     try {
       CfrDriver driver =
           new CfrDriver.Builder()
@@ -445,15 +481,10 @@ public class EditorFragment extends Fragment {
                     }
                   })
               .withOptions(
-                  Map.of(
-                      "showversion", "false",
-                      "comments", "false",
-                      "decodefinally", "true"))
+                  Map.of("showversion", "false", "comments", "false", "decodefinally", "true"))
               .build();
-
       driver.analyse(Collections.singletonList(classFile.getAbsolutePath()));
       return result.toString().replace("Decompiled with CFR", "").replaceAll("\\*\\s+\\.", "");
-
     } catch (Exception e) {
       return e.getLocalizedMessage();
     }

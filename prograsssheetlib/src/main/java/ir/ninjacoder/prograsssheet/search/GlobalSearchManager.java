@@ -34,6 +34,7 @@ public class GlobalSearchManager {
       boolean searchInFiles,
       boolean searchInFolders,
       boolean searchInHidden,
+      boolean searchInContent, // اضافه شد
       SearchListener listener) {
 
     stopSearch = false;
@@ -43,15 +44,12 @@ public class GlobalSearchManager {
     executor.execute(
         () -> {
           mainHandler.post(listener::onSearchStarted);
-
           try {
-            Log.d("GlobalSearchManager", "Counting files in: " + rootPath);
             totalFiles = countFiles(new File(rootPath), searchInHidden);
-            Log.d("GlobalSearchManager", "Total files/folders to scan: " + totalFiles);
+            Log.d("GlobalSearchManager", "Total files/folders: " + totalFiles);
 
             List<HashMap<String, Object>> results = new ArrayList<>();
             Pattern pattern = null;
-
             if (regexMode) {
               int flags = caseSensitive ? 0 : Pattern.CASE_INSENSITIVE;
               pattern = Pattern.compile(query, flags);
@@ -66,21 +64,15 @@ public class GlobalSearchManager {
                 searchInFiles,
                 searchInFolders,
                 searchInHidden,
+                searchInContent,
                 results,
                 listener);
 
             if (!stopSearch) {
-              mainHandler.post(
-                  () -> {
-                    Log.d(
-                        "GlobalSearchManager",
-                        "Search completed, total results: " + results.size());
-                    listener.onSearchCompleted(results);
-                  });
+              mainHandler.post(() -> listener.onSearchCompleted(results));
             }
-
           } catch (Exception e) {
-            Log.e("GlobalSearchManager", "Search error: " + e.getMessage(), e);
+            Log.e("GlobalSearchManager", "Search error", e);
             mainHandler.post(() -> listener.onError(e.getMessage()));
           }
         });
@@ -88,25 +80,17 @@ public class GlobalSearchManager {
 
   private int countFiles(File directory, boolean includeHidden) {
     if (stopSearch) return 0;
-
     int count = 0;
     File[] files = directory.listFiles();
-    if (files == null) {
-      Log.w("GlobalSearchManager", "Cannot list files in: " + directory.getAbsolutePath());
-      return 0;
-    }
-
+    if (files == null) return 0;
     for (File file : files) {
       if (stopSearch) break;
-
       if (!includeHidden && file.isHidden()) continue;
-
       count++;
       if (file.isDirectory()) {
         count += countFiles(file, includeHidden);
       }
     }
-
     return count;
   }
 
@@ -119,52 +103,49 @@ public class GlobalSearchManager {
       boolean searchInFiles,
       boolean searchInFolders,
       boolean searchInHidden,
+      boolean searchInContent,
       List<HashMap<String, Object>> results,
       SearchListener listener) {
 
     if (stopSearch) return;
-
     File[] files = directory.listFiles();
-    if (files == null) {
-      Log.w("GlobalSearchManager", "Cannot list files in: " + directory.getAbsolutePath());
-      return;
-    }
-
-    Log.d(
-        "GlobalSearchManager",
-        "Searching in: " + directory.getAbsolutePath() + " (" + files.length + " items)");
+    if (files == null) return;
 
     for (File file : files) {
       if (stopSearch) break;
-
       scannedFiles++;
-
       if (scannedFiles % 100 == 0) {
-        mainHandler.post(() -> listener.onProgress(scannedFiles, totalFiles));
+        int finalScanned = scannedFiles;
+        mainHandler.post(() -> listener.onProgress(finalScanned, totalFiles));
       }
 
-      if (!searchInHidden && file.isHidden()) {
-        continue;
-      }
+      if (!searchInHidden && file.isHidden()) continue;
 
       String fileName = file.getName();
       String filePath = file.getAbsolutePath();
       boolean isMatch = false;
-
+      boolean contentMatched = false;
+      List<SearchGlobalText.MatchLine> matchedLines = null;
       if (regexMode && pattern != null) {
-        Matcher matcher = pattern.matcher(fileName);
-        isMatch = matcher.find();
+        isMatch = pattern.matcher(fileName).find();
       } else {
-        if (caseSensitive) {
-          isMatch = fileName.contains(query);
-        } else {
-          isMatch = fileName.toLowerCase().contains(query.toLowerCase());
+        isMatch =
+            caseSensitive
+                ? fileName.contains(query)
+                : fileName.toLowerCase().contains(query.toLowerCase());
+      }
+      if (!isMatch && searchInContent && !file.isDirectory()) {
+        boolean[] stopFlag = new boolean[] {stopSearch};
+        SearchGlobalText.SearchResult res =
+            SearchGlobalText.searchInFile(file, query, regexMode, caseSensitive, stopFlag);
+        if (res.found) {
+          contentMatched = true;
+          matchedLines = res.matchedLines;
         }
       }
 
-      if (isMatch) {
+      if (isMatch || contentMatched) {
         boolean isDirectory = file.isDirectory();
-
         if ((isDirectory && searchInFolders) || (!isDirectory && searchInFiles)) {
           HashMap<String, Object> result = new HashMap<>();
           result.put("path", filePath);
@@ -173,9 +154,11 @@ public class GlobalSearchManager {
           result.put("size", file.length());
           result.put("lastModified", file.lastModified());
           result.put("parent", file.getParent());
-
+          if (contentMatched) {
+            result.put("contentMatched", true);
+            result.put("matchedLines", matchedLines);
+          }
           results.add(result);
-          Log.d("GlobalSearchManager", "MATCH: " + filePath + " (dir: " + isDirectory + ")");
           mainHandler.post(() -> listener.onFileFound(result));
         }
       }
@@ -190,6 +173,7 @@ public class GlobalSearchManager {
             searchInFiles,
             searchInFolders,
             searchInHidden,
+            searchInContent,
             results,
             listener);
       }

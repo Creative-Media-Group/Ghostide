@@ -36,6 +36,8 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
+import org.greenrobot.eventbus.Subscribe;
+import io.github.rosemoe.sora.widget.EditorSearcher;
 import ir.ninjacoder.ghostide.core.config.tab.TabLayoutIcon;
 import com.airbnb.lottie.LottieAnimationView;
 import com.airbnb.lottie.LottieProperty;
@@ -58,8 +60,8 @@ import com.skydoves.powermenu.MenuAnimation;
 import com.skydoves.powermenu.PowerMenu;
 import com.skydoves.powermenu.PowerMenuItem;
 import ir.ninjacoder.ghostide.core.enums.CompilerModel;
-import ir.ninjacoder.ghostide.core.folder.FileIconHelper;
 import ir.ninjacoder.ghostide.core.marco.binder.bindchilder.GhostToast;
+import ir.ninjacoder.ghostide.core.model.fileeventbs.FileChangeEvent;
 import ir.ninjacoder.ghostide.core.navigator.EditorRoaderFile;
 import ir.ninjacoder.ghostide.core.tasks.TaskItemCodeEditor;
 import ir.ninjacoder.ghostide.core.tasks.app.SassForAndroid;
@@ -70,6 +72,7 @@ import ir.ninjacoder.prograsssheet.deepseek.ui.DeepSeekActivity;
 import ir.ninjacoder.prograsssheet.fileinfo.FileInfoState;
 import ir.ninjacoder.prograsssheet.listchild.ChildAdapter;
 import com.mcal.uidesigner.XmlLayoutDesignActivity;
+import ir.ninjacoder.prograsssheet.search.events.OpenFileWithSearchEvent;
 import java.io.FileOutputStream;
 import android.provider.OpenableColumns;
 import java.io.File;
@@ -111,6 +114,8 @@ import ir.ninjacoder.ghostide.core.widget.ExrtaFab;
 import ir.ninjacoder.prograsssheet.VideoSurfaceView;
 import ir.ninjacoder.prograsssheet.listchild.Child;
 import ir.ninjacoder.prograsssheet.listchild.ChildIconEditorManager;
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.ThreadMode;
 
 public class CodeEditorActivity extends BaseCompat
     implements EditorPagerAdapter.OnEditorPageListener {
@@ -227,8 +232,6 @@ public class CodeEditorActivity extends BaseCompat
     syspiar.setVisibility(View.GONE);
     rvmenueditor.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
     rvmenueditor.setAdapter(new ChildAdapter(aars));
-
-    handleIncomingIntent(getIntent());
   }
 
   private void initializeLogic() {
@@ -267,6 +270,10 @@ public class CodeEditorActivity extends BaseCompat
     setupToolbar();
     setupSymbolBar();
     loadSavedTabs();
+
+    // پردازش Intent بعد از آماده شدن pagerAdapter و tabsList
+    handleIncomingIntent(getIntent());
+    handleSearchIntent(getIntent());
 
     GithubProfileImpl.bindByActivity(titleauthor, avatargithubuser);
     AnimUtils.rotateBySetting(setting, this);
@@ -332,6 +339,7 @@ public class CodeEditorActivity extends BaseCompat
 
       mainHandler.postDelayed(
           () -> {
+            if(!isActivityAlive()) return;
             EditorFragment delayedFragment = pagerAdapter.getFragmentAt(position);
             if (delayedFragment != null
                 && delayedFragment.isAdded()
@@ -378,7 +386,7 @@ public class CodeEditorActivity extends BaseCompat
     themeForJson2.addImageColor(
         menupopnew, this, KeySet.imagecolor, imap, Color.parseColor("#ff94e7ff"));
     // if (imap.containsKey(KeySet.toolbarcolor))
-      // CustomToolbar.setBackgroundColor(Color.parseColor(imap.get(KeySet.toolbarcolor).toString()));
+    // CustomToolbar.setBackgroundColor(Color.parseColor(imap.get(KeySet.toolbarcolor).toString()));
     themeForJson2.setFabBackground(_fab, imap);
 
     tablayouteditor.setSelectedTabIndicatorColor(
@@ -404,7 +412,7 @@ public class CodeEditorActivity extends BaseCompat
     }
   }
 
-private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String filePath) {
+  private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String filePath) {
     View tabView = getLayoutInflater().inflate(R.layout.tab_custom_layout, null);
     LottieAnimationView animationView = tabView.findViewById(R.id.animation_view);
     TextView textView = tabView.findViewById(R.id.text_view);
@@ -440,6 +448,7 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
     tab.setCustomView(tabView);
     return tab;
   }
+
   private void setupTabListeners() {
     tablayouteditor.addOnTabSelectedListener(
         new TabLayout.OnTabSelectedListener() {
@@ -886,10 +895,6 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
     } else {
       tabsList = new ArrayList<>();
     }
-    if (tabsList.isEmpty()) {
-      String defaultPath = "/storage/emulated/0/GhostWebIDE/newfile.txt";
-      tabsList.add(new CodeEditorModel("newfile.txt", defaultPath, "0", false, false));
-    }
 
     pagerAdapter.setTabs(tabsList);
 
@@ -1137,6 +1142,14 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
     }
   }
 
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    handleIncomingIntent(intent);
+    handleSearchIntent(intent);
+  }
+
   public void openFile(String filePath) {
     if (!FileUtil.isExistFile(filePath)) return;
 
@@ -1159,15 +1172,19 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
   }
 
   private void handleIncomingIntent(Intent intent) {
-    if (intent == null || intent.getAction() == null) return;
+    if (intent == null) return;
+
+    String directPath = intent.getStringExtra("open_file_direct");
+    if (directPath != null && !directPath.isEmpty()) {
+      openFileDirect(directPath);
+      return;
+    }
 
     if (Intent.ACTION_VIEW.equals(intent.getAction())) {
       Uri uri = intent.getData();
       if (uri != null) {
         String path = getRealPathFromUri(uri);
-        if (path != null) {
-          new Handler().post(() -> openFile(path));
-        }
+        if (path != null) new Handler().post(() -> openFile(path));
       }
     }
   }
@@ -1340,6 +1357,7 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
   private void bindEditorToSearchBar() {
     mainHandler.postDelayed(
         () -> {
+          if(!isActivityAlive()) return;
           EditorFragment fragment = pagerAdapter.getFragmentAt(currentPosition);
           if (fragment != null && fragment.getEditor() != null) {
             ghost_searchs.bindEditor(fragment.getEditor());
@@ -1356,6 +1374,7 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
             super.onPageSelected(position);
             mainHandler.postDelayed(
                 () -> {
+                  if(!isActivityAlive()) return;
                   EditorFragment fragment = pagerAdapter.getFragmentAt(position);
                   if (fragment != null && fragment.getEditor() != null) {
                     if (!fragment.getEditor().getTextActionWindow().isShowing()) {
@@ -1627,9 +1646,129 @@ private TabLayout.Tab createAnimatedTab(String tabText, boolean isPinned, String
     window.setNavigationBarColor(Color.TRANSPARENT);
   }
 
+  private void openFileDirect(String filePath) {
+    if (!FileUtil.isExistFile(filePath)) return;
+
+    for (int i = 0; i < tabsList.size(); i++) {
+      if (tabsList.get(i).getPath().equals(filePath)) {
+        viewPager.setCurrentItem(i);
+        return;
+      }
+    }
+
+    String fileName = new File(filePath).getName();
+    CodeEditorModel newTab =
+        new CodeEditorModel(fileName, filePath, String.valueOf(tabsList.size()), false, false);
+    tabsList.add(newTab);
+    pagerAdapter.setTabs(tabsList);
+    viewPager.setCurrentItem(tabsList.size() - 1);
+    setupTabLayoutMediator();
+
+    new Thread(
+            () -> {
+              shp.edit().putString("path", new Gson().toJson(tabsList)).apply();
+            })
+        .start();
+  }
+
   private int dpToPx(int dp) {
     return (int)
         TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics());
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    EventBus.getDefault().register(this);
+  }
+
+  @Override
+  protected void onStop() {
+    EventBus.getDefault().unregister(this);
+    super.onStop();
+  }
+
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  public void onOpenFileWithSearch(OpenFileWithSearchEvent event) {
+    openFile(event.filePath);
+    mainHandler.postDelayed(
+        () -> {
+          IdeEditor editor = getCurrentEditor();
+          if (editor != null && event.query != null && !event.query.isEmpty()) {
+            int type =
+                event.regexMode
+                    ? EditorSearcher.SearchOptions.TYPE_REGULAR_EXPRESSION
+                    : EditorSearcher.SearchOptions.TYPE_NORMAL;
+            editor
+                .getSearcher()
+                .search(event.query, new EditorSearcher.SearchOptions(type, !event.caseSensitive));
+         //   if (event.lineNumber > 0) editor.jumpToLine(event.lineNumber - 1);
+            editor.getSearcher().gotoNext();
+          }
+        },
+        500);
+  }
+
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  public void onFileChanged(FileChangeEvent event) {
+    if(!isActivityAlive()) return;
+    if (event.type == FileChangeEvent.DELETE) {
+      for (int i = 0; i < tabsList.size(); i++) {
+        if (tabsList.get(i).getPath().equals(event.oldPath)) {
+          tabsList.remove(i);
+          saveTabsToPrefs();
+          pagerAdapter.setTabs(tabsList);
+          setupTabLayoutMediator();
+          if (tabsList.isEmpty()) finish();
+          else if (i <= currentPosition && currentPosition > 0)
+            viewPager.setCurrentItem(currentPosition - 1);
+          break;
+        }
+      }
+    } else if (event.type == FileChangeEvent.MOVE|| event.type == FileChangeEvent.RENAME) {
+      for (CodeEditorModel tab : tabsList) {
+        if (tab.getPath().equals(event.oldPath)) {
+          tab.setPath(event.newPath);
+          tab.setName(new File(event.newPath).getName());
+          saveTabsToPrefs();
+          pagerAdapter.setTabs(tabsList);
+          setupTabLayoutMediator();
+          break;
+        }
+      }
+    }
+  }
+
+  private void saveTabsToPrefs() {
+    shp.edit().putString("path", new Gson().toJson(tabsList)).apply();
+  }
+
+  private boolean isActivityAlive() {
+    return !isFinishing() && !isDestroyed();
+  }
+
+  private void handleSearchIntent(Intent intent) {
+    if (intent == null) return;
+    String query = intent.getStringExtra("search_query");
+    if (query == null || query.isEmpty()) return;
+    boolean regex = intent.getBooleanExtra("search_regex", false);
+    boolean cs = intent.getBooleanExtra("search_case", false);
+    int line = intent.getIntExtra("search_line", -1);
+    mainHandler.postDelayed(
+        () -> {
+          if(!isActivityAlive()) return;
+          IdeEditor editor = getCurrentEditor();
+          if (editor != null) {
+            int type =
+                regex
+                    ? EditorSearcher.SearchOptions.TYPE_REGULAR_EXPRESSION
+                    : EditorSearcher.SearchOptions.TYPE_NORMAL;
+            editor.getSearcher().search(query, new EditorSearcher.SearchOptions(type, !cs));
+          //  if (line > 0) editor.jumpToLine(line - 1);
+            editor.getSearcher().gotoNext();
+          }
+        },
+        500);
   }
 }

@@ -1,5 +1,7 @@
 package io.github.rosemoe.sora.data;
 
+import android.graphics.Color;
+
 public class LinkSpan {
   private final String url;
   private final int line;
@@ -7,6 +9,7 @@ public class LinkSpan {
   private final int endColumn;
   private int color;
   private boolean underline;
+  private int temporaryColor = 0, originalColor = Color.CYAN;
 
   public LinkSpan(String url, int line, int startColumn, int endColumn) {
     this.url = url;
@@ -39,6 +42,14 @@ public class LinkSpan {
 
   public void setColor(int color) {
     this.color = color;
+  }
+
+  public void setTemporaryColor(int color) {
+    this.temporaryColor = color;
+  }
+
+  public int getCurrentColor() {
+    return temporaryColor != 0 ? temporaryColor : originalColor;
   }
 
   public boolean isUnderline() {

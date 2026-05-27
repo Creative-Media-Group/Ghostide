@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
+import lsp4custom.com.ninjacoder.customhtmllsp.Css3Server;
 import org.jsoup.Jsoup;
 
 import java.io.File;
@@ -34,7 +35,7 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
   String Folder = "";
   String prfex = "";
   AppConfig config;
-  ListKeyword keyhtml;
+  Css3Server keyhtml;
   String[] comit = {"Comment", "Lorem1"};
   private List<CompletionItem> items;
   private String[] mKeywords;
@@ -52,7 +53,7 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
     htmlconfig = new HTMLConstants();
     userIdentifiers = new IdentifierAutoComplete.Identifiers();
     pathz = new ArrayList<>();
-    keyhtml = new ListKeyword(editor);
+    keyhtml = new Css3Server();
 
     save_path =
         GhostIdeAppLoader.getContext().getSharedPreferences("save_path", Activity.MODE_PRIVATE);
@@ -65,9 +66,6 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
     analyzeResult = result;
     items = new ArrayList<>();
     setList(prefix);
-    validTag();
-    // classTag(prefix);
-    // idTags(prefix);
     String match = prefix;
     Collections.sort(items, CompletionItem.COMPARATOR_BY_NAME);
     Object extra = analyzeResult.getExtra();
@@ -109,15 +107,6 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
     return items;
   }
 
-  private boolean isValidTag(String tag) {
-    for (String validTag : keyhtml.TAGS) {
-      if (validTag.equals(tag)) {
-        return true;
-      }
-    }
-
-    return false;
-  }
 
   private CompletionItem attrAsCompletion(String attr, String desc) {
     final var item = new CompletionItem(attr, attr.concat("=\"\""), desc);
@@ -213,28 +202,6 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
     return item;
   }
 
-  void Style(
-      List<CompletionItem> items,
-      String prefix,
-      TextAnalyzeResult result,
-      int line,
-      int column,
-      String mcss) {
-    items.add(mcssAsCompletion(mcss + " : ", "Css3 keyword"));
-    //	result.addIfNeeded(line,column,TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_VALUE,0,false,true,false));
-  }
-
-  void Style2(
-      List<CompletionItem> items,
-      String prefix,
-      TextAnalyzeResult result,
-      int line,
-      int column,
-      String mcss) {
-    items.add(ColorcssAsCompletion(mcss, "Color Css "));
-    //	result.addIfNeeded(line,column,TextStyle.makeStyle(EditorColorScheme.AUTO_COMP_PANEL_CORNER,CssColor(prefix),false,false,true));
-  }
-
   /** تولید متن تصادفی Lorem Ipsum با تعداد کلمات مشخص مثال: loram200 → 200 کلمه تصادفی */
   public String getLoramRandom(String input) {
     // لیست ثابت از کلمات Lorem Ipsum (مختصر شده)
@@ -310,25 +277,7 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
   public void setList(String prefix) {
     if (prefix.startsWith("loram"))
       items.add(new CompletionItem(prefix, getLoramRandom(prefix), "Lorem Ipsum (" + prefix + ")"));
-
-    if (HtmlUtil.hasStyleTag(editor.getTextAsString())) {
-      keyhtml.intallCss3KeyWord(items, prfex);
-      keyhtml.installCssAttr(items, prfex);
-      keyhtml.intallCss3Color(items, prfex);
-      keyhtml.installCssPadding(items, prfex);
-      for (String post : HTMLLanguage.colorsCss)
-        if (post.startsWith(prefix)) items.add(PhpAsCompletion(post, htmlconfig.CssColor));
-    }
-
-    if (HtmlUtil.hasScriptTag(editor.getTextAsString())) {
-      for (String ddd : HTMLLanguage.JS)
-        if (ddd.startsWith(prefix)) items.add(dddAsCompletion(ddd, htmlconfig.JsKey));
-    }
-    keyhtml.installFromSora(items, prefix);
-    keyhtml.installHtmlAttr(items, prfex);
-
-    keyhtml.randomColor(items, prfex);
-
+    keyhtml.hot(items, prefix);
     for (String classapp : HTMLLanguage.EmtClass)
       if (classapp.startsWith(prefix))
         items.add(AutoCompletion(classapp, "Class adding", HTMLLanguage.getClass));
@@ -451,35 +400,6 @@ public class HTMLAutoComplete implements AutoCompleteProvider {
           new CompletionItem("Class Snippet", wrappedTags, "HTML Class Template");
       tagCompletion.commit = wrappedTags;
       tagCompletion.cursorOffset(openingTags.length() - 1);
-      items.add(tagCompletion);
-    }
-  }
-
-  void validTag() {
-    String api = "";
-    List<String> validTags = new ArrayList<>();
-    Collections.sort(validTags, String.CASE_INSENSITIVE_ORDER);
-    String[] tags = prfex.split("\\+");
-    for (String tag : tags) {
-      String trimmedTag = tag.trim();
-      if (isValidTag(trimmedTag)) {
-        validTags.add(trimmedTag);
-      }
-    }
-
-    if (!validTags.isEmpty()) {
-      StringBuilder openingTags = new StringBuilder();
-      StringBuilder closingTags = new StringBuilder();
-      for (String tag : validTags) {
-        api = tag;
-        openingTags.append("<").append(tag).append(">");
-        closingTags.insert(0, "</" + tag + ">");
-      }
-      String wrappedTags = openingTags.toString() + closingTags.toString();
-      CompletionItem tagCompletion = new CompletionItem(api, wrappedTags, "Html Snippet Compat");
-      tagCompletion.commit = wrappedTags;
-      tagCompletion.cursorOffset = openingTags.length() - 2;
-      //    Collections.sort(tagCompletion, CompletionItem.COMPARATOR_BY_NAME);
       items.add(tagCompletion);
     }
   }

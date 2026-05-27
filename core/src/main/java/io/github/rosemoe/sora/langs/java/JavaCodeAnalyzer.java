@@ -3,10 +3,8 @@ package io.github.rosemoe.sora.langs.java;
 import android.graphics.Color;
 import android.util.Log;
 import androidx.core.graphics.ColorUtils;
-import io.github.rosemoe.sora.diagnostics.Diagnostic;
-import io.github.rosemoe.sora.widget.CodeEditor;
+import io.github.rosemoe.sora.diagnostics.DiagnosticsState;
 import io.github.rosemoe.sora.widget.commentRule.BetterCommentHelper;
-import ir.ninjacoder.ghostide.core.GhostIdeAppLoader;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CodePointCharStream;
 import org.antlr.v4.runtime.Token;
@@ -54,7 +52,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             .italic(false)
             .priority(12)
             .build());
-    
+
     betterCommentHelper.addRule(
         new BetterCommentHelper.BetterCommentRule.Builder("\\{@\\w+[^}]*\\}")
             .color(EditorColorScheme.KEYWORD)
@@ -62,14 +60,14 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             .italic(true)
             .priority(13)
             .build());
-    
+
     betterCommentHelper.addRule(
         new BetterCommentHelper.BetterCommentRule.Builder("<\\w+>.*?</\\w+>")
             .color(EditorColorScheme.LITERAL)
             .asRegex(true)
             .priority(11)
             .build());
-    
+
     betterCommentHelper.addRule(
         new BetterCommentHelper.BetterCommentRule.Builder("`.*?`")
             .color(EditorColorScheme.LITERAL)
@@ -78,7 +76,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             .italic(true)
             .priority(10)
             .build());
-    
+
     betterCommentHelper.addRule(
         new BetterCommentHelper.BetterCommentRule.Builder("\\b(v\\d+\\.\\d+\\.\\d+)\\b")
             .color(EditorColorScheme.KEYWORD)
@@ -86,9 +84,9 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             .bold(true)
             .priority(9)
             .build());
-    
-    
-    betterCommentHelper.addRegexRule("\\b[A-Z][a-z]+Exception\\b", EditorColorScheme.COLOR_ERROR, 8);
+
+    betterCommentHelper.addRegexRule(
+        "\\b[A-Z][a-z]+Exception\\b", EditorColorScheme.COLOR_ERROR, 8);
     betterCommentHelper.addRegexRule("\\b[A-Z][a-z]+Error\\b", EditorColorScheme.COLOR_ERROR, 8);
     betterCommentHelper.addRegexRule("@[a-zA-Z0-9_]+", EditorColorScheme.ATTRIBUTE_NAME, 7);
     betterCommentHelper.addRegexRule("#[a-zA-Z0-9_]+", EditorColorScheme.HTML_TAG, 6);
@@ -101,12 +99,15 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
   }
 
   @Override
-  public void analyze(CharSequence content, TextAnalyzeResult result, TextAnalyzer.AnalyzeThread.Delegate delegate) {
+  public void analyze(
+      CharSequence content,
+      TextAnalyzeResult result,
+      TextAnalyzer.AnalyzeThread.Delegate delegate) {
     try {
       ha = new RainbowBracketHelper(content);
       IdeEditor editor = mEditorReference.get();
       if (editor == null) return;
-      
+
       codeax = new BasicSyntaxJavaAnalyzer(editor);
       CodePointCharStream stream = CharStreams.fromReader(new StringReader(content.toString()));
       JavaLexer lexer = new JavaLexer(stream);
@@ -124,7 +125,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
       int previous = 0;
       int lastLine = 1;
       int line, column;
-      
+
       while (delegate.shouldAnalyze()) {
         token = lexer.nextToken();
         if (token == null) break;
@@ -136,7 +137,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
         type = token.getType();
         String text1 = token.getText();
         column = token.getCharPositionInLine();
-        
+
         if (type == JavaLexer.EOF) {
           lastLine = line;
           break;
@@ -146,7 +147,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
           case JavaLexer.WS:
             if (first) result.addNormalIfNull();
             break;
-            
+
           case JavaLexer.ABSTRACT:
           case JavaLexer.ASSERT:
           case JavaLexer.BREAK:
@@ -192,7 +193,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             result.addIfNeeded(line, column, EditorColorScheme.javakeyword);
             classNamePrevious = true;
             break;
-            
+
           case JavaLexer.DECIMAL_LITERAL:
           case JavaLexer.OCT_LITERAL:
           case JavaLexer.BINARY_LITERAL:
@@ -203,7 +204,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
           case JavaLexer.NULL_LITERAL:
             result.addIfNeeded(line, column, EditorColorScheme.LITERAL);
             break;
-            
+
           case JavaLexer.STRING_LITERAL:
             {
               if (text1.startsWith("\"#")) {
@@ -212,28 +213,40 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
                   int color = Color.parseColor(text1.substring(1, text1.length() - 1));
                   colors.addIfNeeded(line, column, EditorColorScheme.javastring);
                   if (ColorUtils.calculateLuminance(color) > 0.5) {
-                    Span span = Span.obtain(column + 1, TextStyle.makeStyle(EditorColorScheme.black, 0, true, false, false, false, true));
+                    Span span =
+                        Span.obtain(
+                            column + 1,
+                            TextStyle.makeStyle(
+                                EditorColorScheme.black, 0, true, false, false, false, true));
                     if (span != null) {
                       span.setBackgroundColorMy(color);
                       colors.add(line, span);
                     }
                   } else if (ColorUtils.calculateLuminance(color) <= 0.5) {
-                    Span span = Span.obtain(column + 1, TextStyle.makeStyle(EditorColorScheme.white, 0, true, false, false, false, true));
+                    Span span =
+                        Span.obtain(
+                            column + 1,
+                            TextStyle.makeStyle(
+                                EditorColorScheme.white, 0, true, false, false, false, true));
                     if (span != null) {
                       span.setBackgroundColorMy(color);
                       colors.add(line, span);
                     }
                   }
 
-                  Span middle = Span.obtain(column + text1.length() - 1, EditorColorScheme.javastring);
+                  Span middle =
+                      Span.obtain(column + text1.length() - 1, EditorColorScheme.javastring);
                   middle.setBackgroundColorMy(Color.TRANSPARENT);
                   colors.add(line, middle);
 
-                  Span end = Span.obtain(column + text1.length(), TextStyle.makeStyle(EditorColorScheme.white));
+                  Span end =
+                      Span.obtain(
+                          column + text1.length(), TextStyle.makeStyle(EditorColorScheme.white));
                   end.setBackgroundColorMy(Color.TRANSPARENT);
                   colors.add(line, end);
                   break;
-                } catch (Exception ignore) {}
+                } catch (Exception ignore) {
+                }
               }
               result.addIfNeeded(line, column, EditorColorScheme.javastring);
               break;
@@ -243,22 +256,22 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
           case JavaLexer.LT:
             ha.handleOpenBracket(result, line, column, false);
             break;
-            
+
           case JavaLexer.LBRACE:
           case JavaLexer.LBRACK:
             ha.handleOpenBracket(result, line, column, true);
             break;
-            
+
           case JavaLexer.RPAREN:
           case JavaLexer.GT:
             ha.handleCloseBracket(result, line, column, false);
             break;
-            
+
           case JavaLexer.RBRACK:
           case JavaLexer.RBRACE:
             ha.handleCloseBracket(result, line, column, true);
             break;
-            
+
           case JavaLexer.SEMI:
           case JavaLexer.COMMA:
           case JavaLexer.ASSIGN:
@@ -302,7 +315,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             }
             ha.handleCustom(result, line, column, EditorColorScheme.javaoprator);
             break;
-            
+
           case JavaLexer.BOOLEAN:
           case JavaLexer.BYTE:
           case JavaLexer.CHAR:
@@ -315,24 +328,24 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
             result.addIfNeeded(line, column, EditorColorScheme.javakeywordoprator);
             classNamePrevious = true;
             break;
-            
+
           case JavaLexer.BLOCK_COMMENT:
           case JavaLexer.LINE_COMMENT:
             {
               betterCommentHelper.processCommentBlock(result, line, column, token.getText());
               break;
             }
-            
+
           case JavaLexer.AT:
             result.addIfNeeded(line, column, EditorColorScheme.javaoprator);
             break;
-            
+
           case JavaLexer.IDENTIFIER:
             {
               info.addIdentifier(token.getText());
               int colorNormal = EditorColorScheme.TEXT_NORMAL;
               boolean isClassName = false;
-              
+
               if (previous == JavaLexer.CLASS
                   || previous == JavaLexer.IMPORT
                   || previous == JavaLexer.INTERFACE
@@ -370,7 +383,10 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
                 }
               }
 
-              result.addIfNeeded(line, column, TextStyle.makeStyleSh(colorNormal, 0, false, false, false, false, true, 0));
+              result.addIfNeeded(
+                  line,
+                  column,
+                  TextStyle.makeStyleSh(colorNormal, 0, false, false, false, false, true, 0));
               break;
             }
 
@@ -386,15 +402,28 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
         if (type != JavaLexer.WS) previous = type;
         first = false;
       }
-      
-      info.finish();
 
-      if (GhostIdeAppLoader.getPrefManager().getBoolean("codeanalyzer", true)) {
+      info.finish();
+      if (isCodeAnalyze() && editor != null) {
+        editor.clearDiagnostics();
+
         List<CodeLine> code123 = JavaAnalyzer.analyze(content.toString());
-        code123.forEach(item -> {
-          if (item.haserror) Utils.setErrorSpan(result, item.line, item.column);
-          if (item.haswar) Utils.setWaringSpan(result, item.line, item.column);
-        });
+
+        for (CodeLine item : code123) {
+          DiagnosticsState state = null;
+          if (item.haserror) {
+            state = DiagnosticsState.ERROR;
+          } else if (item.haswar) {
+            state = DiagnosticsState.WARNING;
+          }
+          if (state != null) {
+            String message = item.error;
+            if (message == null || message.isEmpty()) {
+              message = state == DiagnosticsState.ERROR ? "Compilation error" : "Warning";
+            }
+            editor.addDiagnosticByLineCol(item.line, item.column, state, message);
+          }
+        }
         codeax.analyze(content, result, delegate);
       }
 
@@ -405,7 +434,7 @@ public class JavaCodeAnalyzer implements CodeAnalyzer {
       Log.e("JavaCodeAnalyzer", e.getMessage());
     }
   }
-  
+
   public BetterCommentHelper getBetterCommentHelper() {
     return betterCommentHelper;
   }

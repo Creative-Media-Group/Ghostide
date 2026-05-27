@@ -3,30 +3,34 @@ package ir.ninjacoder.prograsssheet;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
+import android.graphics.Color;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.UnderlineSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.animation.Animation;
 import android.view.animation.TranslateAnimation;
 import android.widget.Button;
 import android.widget.EditText;
-import android.text.SpannableString;
-import ir.ninjacoder.prograsssheet.interfaces.OnLineNumberEvent;
-import java.util.regex.Pattern;
-import java.util.regex.Matcher;
-import android.text.style.UnderlineSpan;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.graphics.Color;
-import android.text.style.ClickableSpan;
-import android.text.method.LinkMovementMethod;
+
 import androidx.annotation.StringRes;
+
 import com.google.android.material.textfield.TextInputLayout;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import ir.ninjacoder.prograsssheet.databinding.LayoutEdittextSheetBinding;
 import ir.ninjacoder.prograsssheet.enums.StateInputType;
+import ir.ninjacoder.prograsssheet.interfaces.OnLineNumberEvent;
 
 public class LayoutSheetEditText implements TextWatcher {
 
@@ -35,17 +39,25 @@ public class LayoutSheetEditText implements TextWatcher {
   private Sheet dialog;
   private SharedPreferences prf;
   private boolean isAnim = false;
-
+  private boolean autoSaveEnabled = true;  // پرچم کنترل ذخیره خودکار
+  private String prefsKey = "default_edit_text_key"; // کلید قابل تنظیم
   private StateInputType input = StateInputType.TEXT;
 
   public LayoutSheetEditText(Context context) {
     this.context = context;
     bind = LayoutEdittextSheetBinding.inflate(LayoutInflater.from(context));
     dialog = new Sheet(context);
-    prf = context.getSharedPreferences("key", Context.MODE_PRIVATE);
+    prf = context.getSharedPreferences("edit_text_prefs", Context.MODE_PRIVATE);
     bind.etanim.addTextChangedListener(this);
-    bind.etanim.setText(loadSaveText());
-    var et = bind.etanim;
+    bind.etanim.setText(loadSavedText());
+    applyInputType();
+    setIsAnim(true);
+    bind.btnok.setEnabled(!isEmptyText());
+  }
+
+  // اعمال InputType بر اساس وضعیت فعلی
+  private void applyInputType() {
+    EditText et = bind.etanim;
     switch (input) {
       case TEXT:
         et.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -57,16 +69,14 @@ public class LayoutSheetEditText implements TextWatcher {
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         break;
       case NUMBERDECIMAL:
-        et.setInputType(InputType.TYPE_CLASS_DATETIME);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         break;
       case NUMBERSIGNED:
-        et.setInputType(InputType.TYPE_NUMBER_FLAG_SIGNED);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
         break;
       default:
         et.setInputType(InputType.TYPE_CLASS_TEXT);
     }
-    setIsAnim(true);
-    bind.btnok.setEnabled(isEmptyText() ? false : true);
   }
 
   public LayoutSheetEditText setTitle(@StringRes int title) {
@@ -88,6 +98,8 @@ public class LayoutSheetEditText implements TextWatcher {
     bind.btnno.setOnClickListener(click);
     return this;
   }
+  
+  public void setSaveText(boolean d){}
 
   public Button getButtonOk() {
     return bind.btnok;
@@ -123,16 +135,47 @@ public class LayoutSheetEditText implements TextWatcher {
     return this;
   }
 
-  public void setSaveText(boolean save) {
-    Editor editor = prf.edit();
-    if (save) {
-      editor.putString("key", bind.etanim.getText().toString());
-      editor.apply();
-    } else editor.clear();
+  /**
+   * ذخیره دستی متن فعلی در SharedPreferences (فقط در صورت فعال بودن autoSave)
+   */
+  public void saveCurrentText() {
+    if (autoSaveEnabled && prf != null) {
+      prf.edit().putString(prefsKey, bind.etanim.getText().toString()).apply();
+    }
   }
 
-  String loadSaveText() {
-    return prf.getString("key", "");
+  /**
+   * پاک کردن متن ذخیره شده از SharedPreferences
+   */
+  public void clearSavedText() {
+    if (prf != null) {
+      prf.edit().remove(prefsKey).apply();
+    }
+  }
+
+  /**
+   * فعال/غیرفعال کردن ذخیره خودکار متن هنگام تایپ
+   */
+  public void setAutoSaveEnabled(boolean enabled) {
+    this.autoSaveEnabled = enabled;
+    if (!enabled) {
+      clearSavedText(); // اختیاری: پاک کردن داده قبلی
+    }
+  }
+
+  /**
+   * تنظیم کلید مورد استفاده در SharedPreferences (برای جدا کردن داده‌های مختلف)
+   */
+  public void setPreferenceKey(String key) {
+    this.prefsKey = key;
+    // بارگذاری متن جدید از کلید جدید
+    if (prf != null) {
+      bind.etanim.setText(prf.getString(prefsKey, ""));
+    }
+  }
+
+  private String loadSavedText() {
+    return prf != null ? prf.getString(prefsKey, "") : "";
   }
 
   public LayoutSheetEditText dismiss() {
@@ -141,7 +184,6 @@ public class LayoutSheetEditText implements TextWatcher {
   }
 
   class Sheet extends CustomSheet {
-
     public Sheet(Context c) {
       super(c);
     }
@@ -157,11 +199,12 @@ public class LayoutSheetEditText implements TextWatcher {
 
   @Override
   public void onTextChanged(CharSequence arg0, int arg1, int arg2, int arg3) {
-    if (prf != null) {
-      setSaveText(true);
-      startVibrationAnimation(bind.etanim);
-      bind.btnok.setEnabled(isEmptyText() ? false : true);
+    // فقط اگر ذخیره خودکار فعال باشد، متن را ذخیره کن
+    if (prf != null && autoSaveEnabled) {
+      saveCurrentText();
+      startShakeAnimation(bind.etanim);
     }
+    bind.btnok.setEnabled(!isEmptyText());
   }
 
   @Override
@@ -173,11 +216,12 @@ public class LayoutSheetEditText implements TextWatcher {
 
   public void setInput(StateInputType input) {
     this.input = input;
+    applyInputType(); // اعمال فوری InputType
   }
 
-  private void startVibrationAnimation(View view) {
+  private void startShakeAnimation(View view) {
     if (isAnim) {
-      var shake = new TranslateAnimation(-5, 5, 0, 0);
+      TranslateAnimation shake = new TranslateAnimation(-5, 5, 0, 0);
       shake.setDuration(100);
       shake.setRepeatCount(2);
       shake.setRepeatMode(Animation.REVERSE);
@@ -199,7 +243,8 @@ public class LayoutSheetEditText implements TextWatcher {
 
   public void applyClickableSpans(OnLineNumberEvent line) {
     String fullText = getText();
-    var get = getInputLayout().getEditText();
+    EditText et = bind.etanim;
+    if (et == null) return;
     SpannableString spannableString = new SpannableString(fullText);
     Pattern pattern = Pattern.compile("\\w+\\.\\w+:\\d+");
     Matcher matcher = pattern.matcher(fullText);
@@ -216,13 +261,16 @@ public class LayoutSheetEditText implements TextWatcher {
           new ClickableSpan() {
             @Override
             public void onClick(View widget) {
-              // add line number form interface
-              line.onLineNumber(Integer.parseInt(lineNumber));
+              if (line != null) {
+                try {
+                  line.onLineNumber(Integer.parseInt(lineNumber));
+                } catch (NumberFormatException ignored) {}
+              }
             }
           };
       spannableString.setSpan(clickableSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
-    get.setText(spannableString);
-    get.setMovementMethod(LinkMovementMethod.getInstance());
+    et.setText(spannableString);
+    et.setMovementMethod(LinkMovementMethod.getInstance());
   }
 }

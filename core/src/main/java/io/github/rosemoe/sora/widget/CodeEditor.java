@@ -2,6 +2,7 @@ package io.github.rosemoe.sora.widget;
 
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.util.LongSparseArray;
 import android.view.accessibility.AccessibilityNodeInfo;
 import com.ninjacoder.jgit.particle.custom.CustomEffect;
 
@@ -81,9 +82,6 @@ import java.util.regex.Pattern;
 import java.util.HashSet;
 import java.util.regex.Matcher;
 import io.github.rosemoe.sora.event.LinkClickEvent;
-import java.util.Timer;
-import java.util.TimerTask;
-
 import io.github.rosemoe.sora.annotations.Experimental;
 import io.github.rosemoe.sora.annotations.UnsupportedUserUsage;
 import io.github.rosemoe.sora.data.BlockLine;
@@ -342,8 +340,6 @@ public class CodeEditor extends View
   private BufferedDrawPoints mDrawPoints;
   private HwAcceleratedRenderer mRenderer;
   private ProgressBar progressBar;
-  private TimerTask timerTask;
-  private Timer timer = new Timer();
   private DirectAccessProps mProps;
   private CommentHelper helper;
   private boolean mLineNumberRelative = false;
@@ -353,7 +349,6 @@ public class CodeEditor extends View
   private boolean isBlockLineRpg;
   private String charName = "";
   private List<Rect> iconRect = new ArrayList<>();
-  private Canvas canvas;
   private String minidraw;
   private List<LineIcon> lineIcons = new ArrayList<>();
   private PairedBracket currentPairedBracket;
@@ -364,6 +359,11 @@ public class CodeEditor extends View
   private String mHint = "";
   private int mHintColor = 0xFF808080;
   private boolean mShowHint = false;
+  private LongSparseArray<BlockLine> mFoldedBlocks = new LongSparseArray<>();
+  private Paint mFoldIconPaint;
+  private int mFoldIconSize;
+  private boolean mCodeFoldingEnabled = true;
+  private RectF mFoldIconRect = new RectF();
   // test
   private List<Diagnostic> diagnostics = new CopyOnWriteArrayList<>();
   private DiagnosticPopupWindow mDiagnosticWindow;
@@ -400,7 +400,16 @@ public class CodeEditor extends View
   private boolean isHoldingMiniMap = false;
   private int[] mIndentBlockColors = null;
   private boolean mIndentBlockGradientEnabled = false;
-
+  private long rippleEndTime;
+  private int rippleIndex = -1;
+  private float rippleX;
+  private float rippleY;
+  private String lastSelectedWord;
+  private final List<TextRange> wordMatches = new ArrayList<>();
+  private static final int PRIMARY_MATCH_COLOR = EditorColorScheme.MATCHED_TEXT_BACKGROUND;
+  private static final int SECONDARY_MATCH_COLOR = EditorColorScheme.SELECTED_TEXT_BACKGROUND;
+  private boolean highlightOccurrencesEnabled = true;
+  private int[] mFilteredToOriginalLine;
   public void addLineIcon(int lineNumber, int iconRes) {
     LineIcon lineIcon = new LineIcon(iconRes, lineNumber);
     lineIcons.add(lineIcon);
@@ -415,6 +424,14 @@ public class CodeEditor extends View
   public void addLineIcons(int lineNumber, int colorFilter, Bitmap iconPath, boolean hasIconPath) {
     LineIcon lineIcon = new LineIcon(lineNumber, colorFilter, iconPath, hasIconPath);
     lineIcons.add(lineIcon);
+  }
+
+  private void showRippleOnStickyLine(int index, float x, float y) {
+    rippleIndex = index;
+    rippleX = x;
+    rippleY = y;
+    rippleEndTime = System.currentTimeMillis() + 200;
+    invalidate();
   }
 
   private void updateMatchingBrackets() {
@@ -481,6 +498,19 @@ public class CodeEditor extends View
   private void dispatchDiagnosticsEvent(
       List<Diagnostic> oldDiagnostics, List<Diagnostic> newDiagnostics) {
     dispatchEvent(new DiagnosticsEvent(this, oldDiagnostics, newDiagnostics));
+  }
+
+  public void setHighlightOccurrencesEnabled(boolean enabled) {
+    if (this.highlightOccurrencesEnabled != enabled) {
+      this.highlightOccurrencesEnabled = enabled;
+      lastSelectedWord = null;
+      wordMatches.clear();
+      invalidate();
+    }
+  }
+
+  public boolean isHighlightOccurrencesEnabled() {
+    return highlightOccurrencesEnabled;
   }
 
   public List<Diagnostic> getDiagnosticsForLine(int line) {
@@ -676,6 +706,41 @@ public class CodeEditor extends View
     return stickyScrollEnabled;
   }
 
+  private void updateMatchesHighlight() {
+    wordMatches.clear();
+    if (!highlightOccurrencesEnabled || !mCursor.isSelected()) {
+      lastSelectedWord = null;
+      invalidate();
+      return;
+    }
+
+    String selected = getSelectedText();
+    if (selected == null || selected.length() < 2 || selected.length() > 100) {
+      invalidate();
+      return;
+    }
+    if (selected.equals(lastSelectedWord)) return;
+    lastSelectedWord = selected;
+    String fullText = getText().toString();
+    int index = 0;
+    int step = selected.length();
+    while ((index = fullText.indexOf(selected, index)) != -1) {
+      int end = index + step;
+      int startLine = getText().getCharLine(index);
+      int startCol = getText().getCharColumn(index);
+      int endLine = getText().getCharLine(end);
+      int endCol = getText().getCharColumn(end);
+      TextRange range = new TextRange(new CharPosition(), new CharPosition());
+      range.getStart().line = startLine;
+      range.getStart().column = startCol;
+      range.getEnd().line = endLine;
+      range.getEnd().column = endCol;
+      wordMatches.add(range);
+      index = end;
+    }
+    invalidate();
+  }
+
   private List<BlockLine> getStickyBlocks() {
     if (!stickyScrollEnabled) {
       return null;
@@ -706,36 +771,39 @@ public class CodeEditor extends View
   }
 
   private void drawStickyLines(Canvas canvas, List<BlockLine> stickyBlocks, float offsetX) {
-    if (stickyBlocks == null || stickyBlocks.isEmpty()) {
-      return;
-    }
-
+    if (stickyBlocks == null || stickyBlocks.isEmpty()) return;
     int currentLine = mCursor.isSelected() ? -1 : mCursor.getLeftLine();
     int rowHeight = mTextMetrics.descent - mTextMetrics.ascent;
     int size = stickyBlocks.size();
-
-    for (int i = size - 1; i >= 0; i--) {
+    for (int i = 0; i < size; i++) {
       BlockLine block = stickyBlocks.get(i);
       int line = block.startLine;
-      int indexFromTop = size - 1 - i;
-
-      float top = indexFromTop * rowHeight;
-      float bottom = (indexFromTop + 1) * rowHeight;
-
+      float top = i * rowHeight;
+      float bottom = (i + 1) * rowHeight;
       int bgColor =
           (line == currentLine && isHighlightCurrentLine())
               ? mColors.getColor(EditorColorScheme.CURRENT_LINE)
               : mColors.getColor(EditorColorScheme.WHOLE_BACKGROUND);
-
       stickyRect.set(offsetX, top, getWidth(), bottom);
       drawColor(canvas, bgColor, stickyRect);
       drawStickyLineText(canvas, line, offsetX, top);
     }
-
     if (size > 0) {
       float bottomLine = size * rowHeight;
       stickyRect.set(0, bottomLine - getDpUnit(), getWidth(), bottomLine);
       drawColor(canvas, mColors.getColor(EditorColorScheme.LINE_DIVIDER), stickyRect);
+    }
+    if (rippleEndTime > System.currentTimeMillis() && rippleIndex >= 0 && rippleIndex < size) {
+      float top = rippleIndex * rowHeight;
+      float bottom = (rippleIndex + 1) * rowHeight;
+      long remaining = rippleEndTime - System.currentTimeMillis();
+      int alpha = (int) (150 * remaining / 200f);
+      mPaint.setColor(Color.argb(alpha, 200, 200, 200));
+      mPaint.setStyle(Paint.Style.FILL);
+      canvas.drawRect(offsetX, top, getWidth(), bottom, mPaint);
+      postInvalidateOnAnimation();
+    } else {
+      rippleIndex = -1;
     }
   }
 
@@ -998,15 +1066,22 @@ public class CodeEditor extends View
   }
 
   private int getRowForLine(int line) {
+    if (mLayout == null) return 0;
+    if (isLineFolded(line)) {
+      return -1;
+    }
+
     RowIterator iterator = mLayout.obtainRowIterator(0);
     int row = 0;
     while (iterator.hasNext()) {
       Row rowInfo = iterator.next();
       if (rowInfo.lineIndex == line) {
+        iterator.reset();
         return row;
       }
       row++;
     }
+    iterator.reset();
     return 0;
   }
 
@@ -1046,8 +1121,10 @@ public class CodeEditor extends View
     mText.setScrollX(l);
     mText.setScrollY(t);
     if (isMiniMapEnabled()) {
+      miniMapDirty = true;
       updateMiniMap();
       invalidate();
+      postInvalidateOnAnimation();
     }
   }
 
@@ -1934,8 +2011,10 @@ public class CodeEditor extends View
     post(() -> setLinkShow(true));
     setIsBlockLineRpg(false);
     setMiniMapEnabled(false);
+    setCodeFoldingEnabled(true);
+    setHighlightOccurrencesEnabled(true);
     setHint(
-        "Ghost IDE v2.0.7\n"
+        "Ghost IDE v2.0.9\n"
             + "Structured. Stable. Smart.\n"
             + "Start typing — mistakes are part of the process.\n"
             + "Built with care by Ghost");
@@ -1957,6 +2036,109 @@ public class CodeEditor extends View
         (event, unsubscribe) -> {
           handleClickEvent(event);
         });
+    mFoldedBlocks = new LongSparseArray<>();
+    mCodeFoldingEnabled = true;
+    mFoldIconPaint = new Paint();
+    mFoldIconPaint.setAntiAlias(true);
+    mFoldIconPaint.setColor(mColors.getColor(EditorColorScheme.LINE_NUMBER));
+    mFoldIconPaint.setStyle(Paint.Style.FILL);
+    mFoldIconRect = new RectF();
+    mFoldIconSize = (int) (getDpUnit() * 12);
+  }
+
+  public void setCodeFoldingEnabled(boolean enabled) {
+    mCodeFoldingEnabled = enabled;
+    if (!enabled) {
+      mFoldedBlocks.clear();
+      createLayout();
+    }
+    invalidate();
+  }
+
+  public boolean isCodeFoldingEnabled() {
+    return mCodeFoldingEnabled;
+  }
+
+  public void toggleFoldAtLine(int line) {
+    if (!mCodeFoldingEnabled) return;
+
+    List<BlockLine> blocks = mSpanner.getResult().getBlocks();
+    for (BlockLine block : blocks) {
+      if (block.startLine == line && (block.endLine - block.startLine) >= 1) {
+        if (mFoldedBlocks.get(line) != null) {
+          mFoldedBlocks.remove(line);
+          android.util.Log.d("FOLD", "UNFOLD line " + line);
+        } else {
+          mFoldedBlocks.put(line, block);
+          android.util.Log.d("FOLD", "FOLD line " + line + " -> " + block.endLine);
+        }
+        createLayout();
+        invalidate();
+        ensureSelectionVisible();
+        return;
+      }
+    }
+  }
+
+  public void unfoldAll() {
+    mFoldedBlocks.clear();
+    createLayout();
+    invalidate();
+  }
+
+  public void foldAll() {
+    if (!mCodeFoldingEnabled) return;
+
+    List<BlockLine> blocks = mSpanner.getResult().getBlocks();
+    for (BlockLine block : blocks) {
+      if ((block.endLine - block.startLine) >= 1) {
+        mFoldedBlocks.put(block.startLine, block);
+      }
+    }
+    createLayout();
+    invalidate();
+  }
+
+  private boolean isLineFolded(int line) {
+    if (mFoldedBlocks == null) return false;
+    for (int i = 0; i < mFoldedBlocks.size(); i++) {
+      BlockLine block = mFoldedBlocks.valueAt(i);
+      // خطوط بین start و end (به جز خود startLine)
+      if (line > block.startLine && line <= block.endLine) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private boolean isFoldStartLine(int line) {
+    List<BlockLine> blocks = mSpanner.getResult().getBlocks();
+    for (BlockLine block : blocks) {
+      if (block.startLine == line && (block.endLine - block.startLine) >= 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private BlockLine getFoldedBlockAt(int line) {
+    for (int i = 0; i < mFoldedBlocks.size(); i++) {
+      BlockLine block = mFoldedBlocks.valueAt(i);
+      if (block.startLine == line) {
+        return block;
+      }
+    }
+    return null;
+  }
+
+  private String getFoldPreviewText(int startLine) {
+    if (startLine >= getLineCount()) return "...";
+    String lineText = mText.getLineString(startLine);
+    String trimmed = lineText.trim();
+    if (trimmed.length() > 40) {
+      trimmed = trimmed.substring(0, 37) + "...";
+    }
+    return trimmed + " ...";
   }
 
   public IconSpanManager getIconSpanManager() {
@@ -2030,6 +2212,10 @@ public class CodeEditor extends View
     return mPowerModeEffectManager != null;
   }
 
+  public LinkSpan getLinkAtPosition(int line, int column) {
+    return getLinkAt(line, column);
+  }
+
   private void invalidateHwRenderer() {
     if (mRenderer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       mRenderer.invalidate();
@@ -2053,6 +2239,24 @@ public class CodeEditor extends View
    */
   public int getCompletionWndPositionMode() {
     return mCompletionPosMode;
+  }
+
+  public void addDiagnosticByLineCol(int line, int column, DiagnosticsState state, String message) {
+    if (mText == null || mText.length() == 0) return;
+    try {
+      int start = mText.getCharIndex(line, column);
+      int end = start + 1;
+      if (end > mText.length()) end = mText.length();
+      if (end < mText.length() && Character.isHighSurrogate(mText.charAt(start))) {
+        end = start + 2;
+      }
+      if (end > mText.length()) end = mText.length();
+      if (start >= end) return;
+      Diagnostic diagnostic = new Diagnostic(start, end, message, state);
+      addDiagnostic(diagnostic);
+    } catch (IndexOutOfBoundsException e) {
+      Log.e(LOG_TAG, "Invalid diagnostic position: line=" + line + ", col=" + column, e);
+    }
   }
 
   /**
@@ -2668,6 +2872,7 @@ public class CodeEditor extends View
     var oldTextSize = getTextSizePx();
     dispatchEvent(new TextSizeChangeEvent(this, oldTextSize, size));
     if (iconSpanManager != null) iconSpanManager.onZoomChanged();
+    if (mFoldIconSize <= 0) mFoldIconSize = (int) (getDpUnit() * 12);
   }
 
   @Override
@@ -3105,6 +3310,17 @@ public class CodeEditor extends View
 
         lastStyle = styleBits;
       }
+      if (TextStyle.isShadowLine(styleBits)) {
+        float radius = getDpUnit() * 2;
+        float dx = getDpUnit() * 1;
+        float dy = getDpUnit() * 1;
+
+        int textColor = mColors.getColor(span.getForegroundColorId());
+        int shadowColor = (textColor & 0x00FFFFFF) | 0x44000000;
+        mPaint.setShadowLayer(radius, dx, dy, shadowColor);
+      } else {
+        mPaint.setShadowLayer(0, 0, 0, 0);
+      }
 
       int backgroundColorId = span.getBackgroundColorId();
       if (backgroundColorId != 0) {
@@ -3135,7 +3351,6 @@ public class CodeEditor extends View
             cornerRadius,
             mPaintOther);
       }
-      
 
       drawRegionText(
           canvas,
@@ -3318,6 +3533,9 @@ public class CodeEditor extends View
       Row rowInf = rowIterator.next();
       int line = rowInf.lineIndex;
       int columnCount = mText.getColumnCount(line);
+      if (mCodeFoldingEnabled && isLineFolded(rowInf.lineIndex)) {
+        continue;
+      }
 
       if (lastPreparedLine != line) {
         computeMatchedPositions(line, matchedPositions);
@@ -3350,10 +3568,8 @@ public class CodeEditor extends View
           int startCol = IntPair.getFirst(pos);
           int endCol = IntPair.getSecond(pos);
 
-          // انتخاب رنگ بر اساس طول واقعی match
           int matchLength = endCol - startCol;
           int color;
-
           if (matchLength == 1) {
             color = mColors.getColor(EditorColorScheme.searchcolor1);
           } else if (matchLength == 2) {
@@ -3416,6 +3632,37 @@ public class CodeEditor extends View
         drawDiagnostic(
             canvas, diagnostic, line, paintingOffset, row, firstVisibleChar, lastVisibleChar);
       }
+      int selStart = mCursor.getLeft();
+      int selEnd = mCursor.getRight();
+      if (highlightOccurrencesEnabled && !wordMatches.isEmpty()) {
+        for (TextRange range : wordMatches) {
+          if (range.getStart().line == line) {
+            int startCol = range.getStart().column;
+            int endCol = range.getEnd().column;
+            if (endCol <= firstVisibleChar || startCol >= lastVisibleChar) continue;
+            int rangeStartIndex = getText().getCharIndex(range.getStart().line, startCol);
+            int rangeEndIndex = getText().getCharIndex(range.getEnd().line, endCol);
+            boolean isPrimary = (rangeStartIndex == selStart && rangeEndIndex == selEnd);
+            int color =
+                isPrimary
+                    ? mColors.getColor(PRIMARY_MATCH_COLOR)
+                    : mColors.getColor(SECONDARY_MATCH_COLOR);
+            int drawStart = Math.max(startCol, firstVisibleChar);
+            int drawEnd = Math.min(endCol, lastVisibleChar);
+            float startX =
+                paintingOffset
+                    + measureText(mBuffer, firstVisibleChar, drawStart - firstVisibleChar, line);
+            float width = measureText(mBuffer, drawStart, drawEnd - drawStart, line);
+            mRect.set(
+                startX,
+                getRowTop(row) - getOffsetY(),
+                startX + width,
+                getRowBottom(row) - getOffsetY());
+            mPaint.setColor(color);
+            canvas.drawRoundRect(mRect, getRowHeight() * 0.2f, getRowHeight() * 0.2f, mPaint);
+          }
+        }
+      }
 
       if (!mRegexSpans.isEmpty()) {
         for (RegexSpan regexSpan : mRegexSpans) {
@@ -3476,6 +3723,19 @@ public class CodeEditor extends View
                   rowInf.startColumn,
                   mBuffer,
                   line)[0];
+
+          boolean isFoldedStart = mCodeFoldingEnabled && isFoldStartLine(line) && mFoldedBlocks.get(line) != null;
+          if (isFoldedStart) {
+            String preview = getFoldPreviewText(line);
+            float previewX = paintingOffset;
+            float baseline = getRowBaseline(row) - getOffsetY();
+            int previewColor = mColors.getColor(EditorColorScheme.TEXT_NORMAL);
+            mPaint.setColor(previewColor);
+            mPaint.setAlpha(200);
+            canvas.drawText(preview, previewX, baseline, mPaint);
+            mPaint.setAlpha(255);
+            continue;
+        }
 
       float backupOffset = paintingOffset;
 
@@ -3541,13 +3801,9 @@ public class CodeEditor extends View
               spanOffset + 1 >= spans.size() ? columnCount : spans.get(spanOffset + 1).column;
           spanEnd = Math.min(columnCount, spanEnd);
           int paintStart = Math.max(firstVisibleChar, span.column);
-          if (paintStart >= columnCount) {
-            break;
-          }
+          if (paintStart >= columnCount) break;
           int paintEnd = Math.min(lastVisibleChar, spanEnd);
-          if (paintStart > paintEnd) {
-            break;
-          }
+          if (paintStart > paintEnd) break;
           float width = measureText(mBuffer, paintStart, paintEnd - paintStart, line);
           ExternalRenderer renderer = span.renderer;
 
@@ -3575,7 +3831,17 @@ public class CodeEditor extends View
             }
             lastStyle = styleBits;
           }
+          if (TextStyle.isShadowLine(styleBits)) {
+            float radius = getDpUnit() * 2;
+            float dx = getDpUnit() * 1;
+            float dy = getDpUnit() * 1;
 
+            int textColor = mColors.getColor(span.getForegroundColorId());
+            int shadowColor = (textColor & 0x00FFFFFF) | 0x44000000;
+            mPaint.setShadowLayer(radius, dx, dy, shadowColor);
+          } else {
+            mPaint.setShadowLayer(0, 0, 0, 0);
+          }
           int backgroundColorId = span.getBackgroundColorId();
           if (backgroundColorId != 0) {
             drawRowRegionBackground(
@@ -3611,7 +3877,6 @@ public class CodeEditor extends View
                 CharPosition startPos =
                     getText().getIndexer().getCharPosition(diagnostic.getStart());
                 CharPosition endPos = getText().getIndexer().getCharPosition(diagnostic.getEnd());
-
                 if (startPos.line == line && endPos.line == line) {
                   if (paintStart >= startPos.column && paintEnd <= endPos.column) {
                     isUnusedRegion = true;
@@ -3633,7 +3898,7 @@ public class CodeEditor extends View
             mPaint.setFakeBoldText(false);
             mPaint.setUnderlineText(false);
           }
-          
+
           drawRegionText(
               canvas,
               paintingOffset,
@@ -3683,7 +3948,6 @@ public class CodeEditor extends View
                 break;
             }
             if (color != 0 && span.column >= 0 && spanEnd - span.column >= 0) {
-
               float startOffset;
               float lineWidth;
               if (isWordwrap()) {
@@ -3754,9 +4018,7 @@ public class CodeEditor extends View
 
           paintingOffset += width;
 
-          if (paintEnd == lastVisibleChar) {
-            break;
-          }
+          if (paintEnd == lastVisibleChar) break;
           spanOffset++;
           if (spanOffset < spans.size()) {
             span = spans.get(spanOffset);
@@ -3834,14 +4096,9 @@ public class CodeEditor extends View
             && mCursor.isSelected()
             && line >= mCursor.getLeftLine()
             && line <= mCursor.getRightLine()) {
-          int selectionStart = 0;
-          int selectionEnd = columnCount;
-          if (line == mCursor.getLeftLine()) {
-            selectionStart = mCursor.getLeftColumn();
-          }
-          if (line == mCursor.getRightLine()) {
-            selectionEnd = mCursor.getRightColumn();
-          }
+          int selectionStart = 0, selectionEnd = columnCount;
+          if (line == mCursor.getLeftLine()) selectionStart = mCursor.getLeftColumn();
+          if (line == mCursor.getRightLine()) selectionEnd = mCursor.getRightColumn();
           if ((mNonPrintableOptions & 0b1110) == 0) {
             drawWhitespaces(
                 canvas,
@@ -3929,7 +4186,6 @@ public class CodeEditor extends View
               paintingOffset
                   + measureText(
                       mBuffer, firstVisibleChar, mCursor.getLeftColumn() - firstVisibleChar, line);
-
           applyCursorAnimation(
               canvas,
               centerX,
@@ -3943,7 +4199,6 @@ public class CodeEditor extends View
               paintingOffset
                   + measureText(
                       mBuffer, firstVisibleChar, mCursor.getRightColumn() - firstVisibleChar, line);
-
           applyCursorAnimation(
               canvas,
               centerX,
@@ -3957,7 +4212,6 @@ public class CodeEditor extends View
             paintingOffset
                 + measureText(
                     mBuffer, firstVisibleChar, mCursor.getLeftColumn() - firstVisibleChar, line);
-
         applyCursorAnimation(
             canvas,
             centerX,
@@ -4187,7 +4441,7 @@ public class CodeEditor extends View
     float baseline = getRowBottom(row) - getOffsetY() - mGraphMetrics.descent;
     float xPosition = offset - textWidth;
 
-    canvas.drawText(graph, xPosition, baseline, mPaintGraph);
+    // canvas.drawText(graph, xPosition, baseline, mPaintGraph);
   }
 
   protected void drawWhitespacesAsSquare(
@@ -5032,20 +5286,16 @@ public class CodeEditor extends View
   protected void drawLineNumber(
       Canvas canvas, int line, int row, float offsetX, float width, int color) {
 
-    if (width + offsetX <= 0) {
-      return;
-    }
+    if (width + offsetX <= 0) return;
 
     if (mPaintOther.getTextAlign() != mLineNumberAlign) {
       mPaintOther.setTextAlign(mLineNumberAlign);
     }
 
     var buffer = TemporaryCharBuffer.obtain(20);
-    int displayNumber;
-    int numberLength;
+    int displayNumber, numberLength;
     if (mLineNumberRelative && !mCursor.isSelected()) {
       int currentLine = mCursor.getLeftLine();
-
       if (line == currentLine) {
         displayNumber = line + 1;
         mPaintOther.setColor(color);
@@ -5056,7 +5306,6 @@ public class CodeEditor extends View
         mPaintOther.setColor(dimmedColor);
       }
     } else {
-      // Absolute mode: show actual line number
       displayNumber = line + 1;
       mPaintOther.setColor(color);
     }
@@ -5082,26 +5331,68 @@ public class CodeEditor extends View
         break;
     }
 
+    // ====== آیکون فولد ======
+    if (mCodeFoldingEnabled && mFoldedBlocks != null && isFoldStartLine(line)) {
+      boolean isFolded = mFoldedBlocks.get(line) != null;
+      float rowTop = getRowTop(row) - getOffsetY();
+      float iconSize = getRowHeight() * 0.6f;
+      float marginRight = mDpUnit * 6;
+      float iconX = offsetX + width - iconSize - marginRight;
+      float iconY = rowTop + (getRowHeight() - iconSize) / 2f;
+      mFoldIconRect.set(iconX, iconY, iconX + iconSize, iconY + iconSize);
+
+      mFoldIconPaint.setColor(mColors.getColor(EditorColorScheme.LINE_NUMBER_BACKGROUND));
+      mFoldIconPaint.setStyle(Paint.Style.FILL);
+      canvas.drawRoundRect(mFoldIconRect, mDpUnit * 4, mDpUnit * 4, mFoldIconPaint);
+
+      mFoldIconPaint.setColor(mColors.getColor(EditorColorScheme.LINE_NUMBER));
+      mFoldIconPaint.setStyle(Paint.Style.STROKE);
+      mFoldIconPaint.setStrokeWidth(mDpUnit);
+      canvas.drawRoundRect(mFoldIconRect, mDpUnit * 4, mDpUnit * 4, mFoldIconPaint);
+      mFoldIconPaint.setStyle(Paint.Style.FILL);
+
+      float centerX = mFoldIconRect.centerX();
+      float centerY = mFoldIconRect.centerY();
+      float barWidth = mFoldIconRect.width() * 0.5f;
+      float barHeight = mFoldIconRect.height() * 0.12f;
+      canvas.drawRect(
+          centerX - barWidth / 2,
+          centerY - barHeight / 2,
+          centerX + barWidth / 2,
+          centerY + barHeight / 2,
+          mFoldIconPaint);
+      if (!isFolded) {
+        canvas.drawRect(
+            centerX - barHeight / 2,
+            centerY - barWidth / 2,
+            centerX + barHeight / 2,
+            centerY + barWidth / 2,
+            mFoldIconPaint);
+      }
+    }
+
+    // ====== LineIcon (هماهنگ با فونت) ======
+    float lineNumberTextSize = mPaintOther.getTextSize();
+    float lineIconSize = lineNumberTextSize * 1.2f;
+    float verticalCenter = (getRowBottom(row) + getRowTop(row)) / 2f - getOffsetY();
+    float lineIconTop = verticalCenter - lineIconSize / 2f;
+    float lineIconLeft = offsetX + width + getDpUnit() * 2;
+
     for (LineIcon icon : lineIcons) {
       if (icon.lineNumber == line) {
-        final float iconSizeFactor = 0.4f;
-        int size = (int) (getRowHeight() * iconSizeFactor);
-        int offsetToLeftTop = (int) (getRowHeight() * (1 - iconSizeFactor) / 2f);
-
-        float left = offsetX + width + getDpUnit() * 1.7f;
-        float top = getRowTop(row) - getOffsetY() + offsetToLeftTop;
-
-        Rect rect = new Rect((int) left, (int) top, (int) left + size, (int) top + size);
-
+        Rect rect =
+            new Rect(
+                (int) lineIconLeft,
+                (int) lineIconTop,
+                (int) (lineIconLeft + lineIconSize),
+                (int) (lineIconTop + lineIconSize));
         Bitmap bmp = null;
-
         if (icon.hasIconFilePath && icon.getBitmap() != null) {
           bmp = icon.getBitmap();
         }
-
         if (bmp != null) {
-          Bitmap scaledBmp = Bitmap.createScaledBitmap(bmp, size, size, true);
-
+          Bitmap scaledBmp =
+              Bitmap.createScaledBitmap(bmp, (int) lineIconSize, (int) lineIconSize, true);
           if (icon.colorFilter != 0) {
             Bitmap filteredBitmap = scaledBmp.copy(Bitmap.Config.ARGB_8888, true);
             Canvas filterCanvas = new Canvas(filteredBitmap);
@@ -5109,24 +5400,12 @@ public class CodeEditor extends View
             filterPaint.setColorFilter(
                 new PorterDuffColorFilter(icon.colorFilter, PorterDuff.Mode.SRC_IN));
             filterCanvas.drawBitmap(scaledBmp, 0, 0, filterPaint);
-
-            Paint iconPaint = new Paint();
-            iconPaint.setFilterBitmap(true);
-            iconPaint.setDither(true);
-            canvas.drawBitmap(filteredBitmap, null, rect, iconPaint);
-
+            canvas.drawBitmap(filteredBitmap, null, rect, null);
             filteredBitmap.recycle();
           } else {
-            Paint iconPaint = new Paint();
-            iconPaint.setFilterBitmap(true);
-            iconPaint.setDither(true);
-            canvas.drawBitmap(scaledBmp, null, rect, iconPaint);
+            canvas.drawBitmap(scaledBmp, null, rect, null);
           }
-
           scaledBmp.recycle();
-          if (bmp != scaledBmp) {
-            bmp.recycle();
-          }
         }
       }
     }
@@ -5637,22 +5916,63 @@ public class CodeEditor extends View
     for (int i = 0; i < len; i += 2) {
       single = Math.max(single, buffer[i]);
     }
-    return single * count;
+
+    float width = single * count;
+
+    // Add extra width for fold icons
+    if (mCodeFoldingEnabled) {
+      width += mFoldIconSize + mDpUnit * 10;
+    }
+
+    return width;
   }
 
   protected void createLayout() {
     if (mLayout != null) {
-      mLayout.destroyLayout();
+        mLayout.destroyLayout();
     }
+
+    Content filteredContent = getFilteredContentForLayout();
+
     if (mWordwrap) {
-      mCachedLineNumberWidth = (int) measureLineNumber();
-      mLayout = new WordwrapLayout(this, mText);
+        mCachedLineNumberWidth = (int) measureLineNumber();
+        mLayout = new WordwrapLayout(this, filteredContent);
     } else {
-      mLayout = new LineBreakLayout(this, mText);
+        mLayout = new LineBreakLayout(this, filteredContent);
     }
+
+    int origLineCount = getLineCount();
+    int[] mapping = new int[mLayout.getLineCount()];
+    int filteredIdx = 0;
+    for (int i = 0; i < origLineCount; i++) {
+        if (!isLineFolded(i)) {
+            mapping[filteredIdx++] = i;
+        }
+    }
+    mFilteredToOriginalLine = mapping;
+
     if (mEventHandler != null) {
-      mEventHandler.scrollBy(0, 0);
+        mEventHandler.scrollBy(0, 0);
     }
+}
+
+  private Content getFilteredContentForLayout() {
+    if (!mCodeFoldingEnabled || mFoldedBlocks == null || mFoldedBlocks.size() == 0) {
+      return mText;
+    }
+
+    StringBuilder filtered = new StringBuilder();
+    int lineCount = getLineCount();
+    for (int line = 0; line < lineCount; line++) {
+      if (isLineFolded(line)) {
+        continue;
+      }
+      filtered.append(mText.getLineString(line));
+      if (line < lineCount - 1) {
+        filtered.append('\n');
+      }
+    }
+    return new Content(filtered.toString());
   }
 
   /**
@@ -6015,7 +6335,13 @@ public class CodeEditor extends View
    * @see IntPair
    */
   public long getPointPosition(float xOffset, float yOffset) {
-    return mLayout.getCharPositionForLayoutOffset(xOffset - measureTextRegionOffset(), yOffset);
+    long packed = mLayout.getCharPositionForLayoutOffset(xOffset - measureTextRegionOffset(), yOffset);
+    int filteredLine = IntPair.getFirst(packed);
+    int column = IntPair.getSecond(packed);
+    if (mFilteredToOriginalLine != null && filteredLine >= 0 && filteredLine < mFilteredToOriginalLine.length) {
+        return IntPair.pack(mFilteredToOriginalLine[filteredLine], column);
+    }
+    return packed;
   }
 
   /**
@@ -6079,15 +6405,16 @@ public class CodeEditor extends View
    * (Exactly the position if that position exists)
    */
   protected void setSelectionAround(int line, int column) {
-    if (line < getLineCount()) {
-      int columnCount = mText.getColumnCount(line);
-      if (column > columnCount) {
-        column = columnCount;
-      }
-      setSelection(line, column);
-    } else {
-      setSelection(getLineCount() - 1, mText.getColumnCount(getLineCount() - 1));
+    if (getLineCount() == 0) {
+      setSelection(0, 0);
+      return;
     }
+    if (line >= getLineCount()) line = getLineCount() - 1;
+    if (line < 0) line = 0;
+    int columnCount = mText.getColumnCount(line);
+    if (column > columnCount) column = columnCount;
+    if (column < 0) column = 0;
+    setSelection(line, column);
   }
 
   /**
@@ -6921,7 +7248,10 @@ public class CodeEditor extends View
   }
 
   public void selectAll() {
-    setSelectionRegion(0, 0, getLineCount() - 1, getText().getColumnCount(getLineCount() - 1));
+    if (getLineCount() <= 0) return;
+    int lastLine = getLineCount() - 1;
+    int lastColumn = mText.getColumnCount(lastLine);
+    setSelectionRegion(0, 0, lastLine, lastColumn);
   }
 
   /**
@@ -7154,7 +7484,7 @@ public class CodeEditor extends View
 
     TextAnalyzeResult colors = mSpanner.getResult();
     colors.getSpanMap().clear();
-    mSpanner.analyze(getText());
+    // mSpanner.analyze(getText());
     colors.setText(getText().toString());
     requestLayout();
 
@@ -7187,6 +7517,13 @@ public class CodeEditor extends View
     if (isMiniMapEnabled()) {
       updateMiniMap();
     }
+    post(
+        () -> {
+          if (mSpanner != null && mText != null) {
+            mSpanner.analyze(mText, true);
+            invalidate();
+          }
+        });
   }
 
   /**
@@ -7301,6 +7638,7 @@ public class CodeEditor extends View
    */
   public void jumpToLine(int line) {
     setSelection(line, 0);
+    ensureSelectionVisible();
   }
 
   public void doAnalyze() {
@@ -7461,6 +7799,7 @@ public class CodeEditor extends View
 
   protected void onSelectionChanged(int type) {
     mCursorBlink.onSelectionChanged();
+    updateMatchesHighlight();
     dispatchEvent(new SelectionChangeEvent(this, type));
     invalidate();
   }
@@ -7469,7 +7808,6 @@ public class CodeEditor extends View
   protected void onDraw(Canvas canvas) {
     super.onDraw(canvas);
     drawView(canvas);
-    this.canvas = canvas;
     if (miniMapEnabled) {
       drawMiniMap(canvas);
     }
@@ -7575,26 +7913,75 @@ public class CodeEditor extends View
     return mConnection;
   }
 
+  private RectF getFoldIconRect(int line, float offsetX, float lineNumberWidth, float rowTop) {
+    float iconSize = getRowHeight() * 0.6f; // هماهنگ با ارتفاع خط
+    float margin = mDpUnit * 4;
+    float iconX = offsetX + lineNumberWidth - iconSize - margin;
+    float iconY = rowTop + (getRowHeight() - iconSize) / 2f;
+    return new RectF(iconX, iconY, iconX + iconSize, iconY + iconSize);
+  }
+
   @SuppressLint("ClickableViewAccessibility")
   @Override
   public boolean onTouchEvent(MotionEvent event) {
-    if (!isEnabled()) {
-      return false;
-    }
+    if (!isEnabled()) return false;
     boolean handlingBefore = mEventHandler.handlingMotions();
     boolean res = mEventHandler.onTouchEvent(event);
     boolean handling = mEventHandler.handlingMotions();
-    boolean res2 = false;
-    boolean res3 = false;
+    boolean res2 = false, res3 = false;
     if (!handling && !handlingBefore) {
       res2 = mBasicDetector.onTouchEvent(event);
       res3 = mScaleDetector.onTouchEvent(event);
     }
     if (event.getAction() == MotionEvent.ACTION_UP) {
-
       mVerticalEdgeGlow.onRelease();
       mHorizontalGlow.onRelease();
       resetMiniMapHold();
+    }
+
+    // ========== کلیک روی آیکون فولد ==========
+    if (event.getAction() == MotionEvent.ACTION_UP
+        && mCodeFoldingEnabled
+        && mFoldedBlocks != null) {
+      float y = event.getY() + getOffsetY();
+      int row = (int) (y / getRowHeight());
+      if (row >= 0 && row < (mLayout.getLayoutHeight() / getRowHeight())) {
+        int originalLine = mLayout.getLineNumberForRow(row);
+        if (isFoldStartLine(originalLine)) {
+          if (mFoldIconRect.contains(event.getX(), event.getY())) {
+            if (mFoldedBlocks.get(originalLine) != null) {
+              mFoldedBlocks.remove(originalLine);
+            } else {
+              List<BlockLine> blocks = mSpanner.getResult().getBlocks();
+              for (BlockLine block : blocks) {
+                if (block.startLine == originalLine && (block.endLine - block.startLine) >= 1) {
+                  mFoldedBlocks.put(originalLine, block);
+                  break;
+                }
+              }
+            }
+            createLayout();
+            invalidate();
+            return true;
+          }
+        }
+      }
+    }
+    if (stickyScrollEnabled && event.getAction() == MotionEvent.ACTION_UP) {
+      float y = event.getY();
+      List<BlockLine> stickyBlocks = getStickyBlocks();
+      if (stickyBlocks != null && !stickyBlocks.isEmpty()) {
+        int rowHeight = getRowHeight();
+        for (int i = 0; i < stickyBlocks.size(); i++) {
+          float top = i * rowHeight;
+          float bottom = (i + 1) * rowHeight;
+          if (y >= top && y <= bottom) {
+            jumpToLine(stickyBlocks.get(i).startLine);
+            showRippleOnStickyLine(i, event.getX(), y);
+            return true;
+          }
+        }
+      }
     }
     return (res3 || res2 || res);
   }
@@ -7924,19 +8311,45 @@ public class CodeEditor extends View
   @Override
   protected void onDetachedFromWindow() {
     super.onDetachedFromWindow();
-    mCursorBlink.valid = false;
-    removeCallbacks(mCursorBlink);
+
+    if (mCursorBlink != null) {
+      mCursorBlink.valid = false;
+      // removeCallbacks(mCursorBlink);
+      // mCursorBlink = null;
+    }
     if (mPowerModeEffectManager != null) {
       mPowerModeEffectManager.clearEffects();
+      mPowerModeEffectManager = null;
     }
+    if (mSpanner != null) {
+      mSpanner.shutdown();
+      mSpanner.setCallback(null);
+      mSpanner = null;
+    }
+    if (mFormatThread != null) {
+      mFormatThread.interrupt();
+      mFormatThread = null;
+    }
+    if (mLayout != null) {
+      mLayout.destroyLayout();
+      mLayout = null;
+    }
+    currentGhostText = null;
+    if (inlays != null) inlays.clear();
+    if (diagnostics != null) diagnostics.clear();
+    removeCallbacks(null);
   }
 
   @Override
   public void computeScroll() {
     if (mEventHandler.getScroller().computeScrollOffset()) {
+      if (isMiniMapEnabled()) {
+        miniMapDirty = true;
+        updateMiniMap();
+      }
       invalidate();
+      postInvalidateOnAnimation();
     }
-    postInvalidateOnAnimation();
   }
 
   @Override
@@ -7958,7 +8371,8 @@ public class CodeEditor extends View
       CharSequence insertedContent) {
     updateTimestamp();
     updateLinkDetection();
-
+    lastSelectedWord = null;
+    wordMatches.clear();
     post(this::updateMatchingBrackets);
     updateHintVisibility();
     if (mPowerModeEffectManager != null && insertedContent.length() > 0) {
@@ -8057,6 +8471,8 @@ public class CodeEditor extends View
       CharSequence deletedContent) {
     updateTimestamp();
     updateLinkDetection();
+    lastSelectedWord = null;
+    wordMatches.clear();
     if (mCompletionWindow != null && mCompletionWindow.isShowing()) {
       try {
         CompletionItem firstItem = mCompletionWindow.getFirstItem();
@@ -8165,14 +8581,30 @@ public class CodeEditor extends View
             int column = mCursor.getLeftColumn();
             int x = getOffsetX();
             int y = getOffsetY();
-            mText.replace(
-                0, 0, getLineCount() - 1, mText.getColumnCount(getLineCount() - 1), newText);
+
+            int lastLine = getLineCount() - 1;
+            int lastCol = mText.getColumnCount(lastLine);
+            mText.replace(0, 0, lastLine, lastCol, newText);
+
+            createLayout();
+
             getScroller().forceFinished(true);
             getScroller().startScroll(x, y, 0, 0, 0);
             getScroller().abortAnimation();
             mEventHandler.scrollBy(0, 0);
             mCompletionWindow.hide();
-            setSelectionAround(line, column);
+
+            int newLineCount = getLineCount();
+            if (line >= newLineCount) line = newLineCount - 1;
+            if (line >= 0) {
+              int newColumn = Math.min(column, mText.getColumnCount(line));
+              setSelectionAround(line, newColumn);
+            } else {
+              setSelection(0, 0);
+            }
+
+            if (mLinkDetectionEnabled) detectLinks();
+            invalidate();
           });
     }
   }

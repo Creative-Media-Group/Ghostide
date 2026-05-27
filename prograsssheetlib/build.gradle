@@ -6,7 +6,7 @@ android {
     compileSdk 35
     namespace 'ir.ninjacoder.prograsssheet'
     defaultConfig {
-        minSdkVersion 21
+        minSdkVersion 23
         targetSdkVersion 34
     }
     buildTypes {
@@ -44,4 +44,6 @@ dependencies {
         exclude group: "org.jetbrains", module: "annotations-java5"
     }
     implementation("com.github.skydoves:powermenu:2.2.4")
+    implementation 'org.greenrobot:eventbus:3.3.1'
+    
 }

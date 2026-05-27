@@ -30,21 +30,19 @@ package io.github.rosemoe.sora.text;
  */
 public final class NoCacheIndexer extends CachedIndexer implements Indexer {
 
-    /**
-     * Create a indexer without cache
-     *
-     * @param content Target content
-     */
-    public NoCacheIndexer(Content content) {
-        super(content);
-        //Disable dynamic indexing
-        if (super.getMaxCacheSize() != 0) {
-            super.setMaxCacheSize(0);
-        }
-        if (super.isHandleEvent()) {
-            super.setHandleEvent(false);
-        }
+  /**
+   * Create a indexer without cache
+   *
+   * @param content Target content
+   */
+  public NoCacheIndexer(Content content) {
+    super(content);
+    // Disable dynamic indexing
+    if (super.getMaxCacheSize() != 0) {
+      super.setMaxCacheSize(0);
     }
-
+    if (super.isHandleEvent()) {
+      super.setHandleEvent(false);
+    }
+  }
 }
-

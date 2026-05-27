@@ -41,7 +41,12 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
-
+import org.greenrobot.eventbus.Subscribe;
+import ir.ninjacoder.ghostide.core.model.fileeventbs.FileChangeEvent;
+import ir.ninjacoder.prograsssheet.search.events.OpenFileWithSearchEvent;
+import org.greenrobot.eventbus.EventBus;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import android.view.MenuItem;
 import android.text.TextUtils;
 import androidx.core.app.ActivityCompat;
@@ -54,10 +59,12 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.gson.Gson;
-
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import com.google.gson.reflect.TypeToken;
+import ir.ninjacoder.ghostide.core.history.FileHistoryBottomSheet;
 import com.hzy.lib7z.Z7Extractor;
 import com.ninjacoder.jgit.GitClone;
 import com.ninjacoder.jgit.GsonToClass;
@@ -87,7 +94,12 @@ import ir.ninjacoder.ghostide.core.mult.MultiSelectionAction;
 import androidx.core.content.FileProvider;
 import ir.ninjacoder.ghostide.core.mult.MultiSelectionManager;
 import ir.ninjacoder.prograsssheet.GTheme;
+import ir.ninjacoder.prograsssheet.history.FileHistoryViewModel;
+import androidx.lifecycle.ViewModelProvider;
+import ir.ninjacoder.prograsssheet.trash.TrashManager;
+import ir.ninjacoder.prograsssheet.fileinfo.CoroutineManager;
 import ir.ninjacoder.prograsssheet.view.RenameDialogFragmentImpl;
+import java.util.concurrent.TimeUnit;
 import net.lingala.zip4j.ZipFile;
 import ir.ninjacoder.ghostide.core.utils.GhostFileUtilImpl;
 import ir.ninjacoder.ghostide.core.widget.*;
@@ -156,6 +168,7 @@ import ir.ninjacoder.prograsssheet.MusicSheet;
 import ir.ninjacoder.prograsssheet.listchild.Child;
 import ninja.coder.appuploader.data.SnippetManagerImpl;
 import ninjacoder.ghostide.androidtools.r8.android.R8Tools;
+import org.greenrobot.eventbus.ThreadMode;
 import storage.sdcard.SdCardUtil;
 import ir.ninjacoder.ghostide.core.layoutmanager.NavigationViewCompnet;
 import androidx.recyclerview.selection.ItemDetailsLookup;
@@ -226,7 +239,7 @@ public class FileManagerActivity extends BaseCompat
   private SharedPreferences save_path;
   private SharedPreferences materialYou;
   private SharedPreferences book;
-  private ArrayList<HashMap<String, Object>> a = new ArrayList<>();
+  private ArrayList<HashMap<String, Object>> listBookmark = new ArrayList<>();
   private HashMap<String, Object> mapz32 = new HashMap<>();
   private GridLayoutManager gridLayoutManager;
   private SharedPreferences sharedPreferences;
@@ -244,6 +257,8 @@ public class FileManagerActivity extends BaseCompat
   private SelectionTracker<Long> selectionTracker;
   private List<String> breadcrumbRealPaths = new ArrayList<>();
   private int currentPosition = 0;
+  private String pendingHighlightPath = null;
+  private FileHistoryViewModel historyViewModel;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -316,6 +331,7 @@ public class FileManagerActivity extends BaseCompat
     networkChangeReceiver = new NetworkChangeReceiver(this);
     IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
     this.registerReceiver(networkChangeReceiver, filter);
+    historyViewModel = new ViewModelProvider(this).get(FileHistoryViewModel.class);
     multiSelectionView = bind.multiSelectionActions;
     if (Build.VERSION.SDK_INT >= 21)
       getWindow().setNavigationBarColor(MaterialColors.getColor(this, ObjectUtils.Back, 0));
@@ -327,7 +343,19 @@ public class FileManagerActivity extends BaseCompat
         .getDecorView()
         .setBackgroundColor(
             MaterialColors.getColor(this, ObjectUtils.colorSurfaceContainerHigh, 0));
-
+    bind.recyclerview2.addOnScrollListener(
+        new RecyclerView.OnScrollListener() {
+          @Override
+          public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+            if (dy > 0) {
+              bind.fabAdd.hide();
+              bind.fabDeepSeek.hide();
+            } else if (dy < 0) {
+              bind.fabAdd.show();
+              bind.fabDeepSeek.show();
+            }
+          }
+        });
     bind.searchbar.setCallBack(
         new SearchCallBack() {
           @Override
@@ -357,7 +385,7 @@ public class FileManagerActivity extends BaseCompat
     searchbarimpl = new SearchBarImpl(bind.searchbar, bind.searchfiledir);
     bind.searchfiledir.setOnClickListener(
         v -> {
-          searchbarimpl.bindSearch();
+          searchbarimpl.bindSearch(FileManagerActivity.this);
         });
     BackPressed();
     TypeChange();
@@ -374,22 +402,49 @@ public class FileManagerActivity extends BaseCompat
         new RecyclerViewHelper(
             bind.recyclerview2,
             new RecyclerViewHelper.CallBackHelper() {
-
               @Override
-              public void CallBackLeft(int pos) {
-                if (pos >= 0 && pos < fileModels.size()) {
-                  FileManagerModel mmap = fileModels.get(pos);
-                  fileListItem.updateItem(pos, mmap);
-                  MakeZipFileFromThread(pos);
+              public void CallBackLeft(int displayPosition) {
+
+                RecyclerView.ViewHolder vh =
+                    bind.recyclerview2.findViewHolderForAdapterPosition(displayPosition);
+                if (vh instanceof FileManagerAd.VH) {
+                  FileManagerAd.VH myVH = (FileManagerAd.VH) vh;
+                  if (myVH.isHeader) {
+
+                    fileListItem.notifyItemChanged(displayPosition);
+                    return;
+                  }
+                }
+
+                FileManagerModel model = fileListItem.getItem(displayPosition);
+                if (model == null) return;
+
+                int originalPos = fileListItem.getOriginalPosition(displayPosition);
+                if (originalPos >= 0 && originalPos < fileModels.size()) {
+                  MakeZipFileFromThread(originalPos);
+                  fileListItem.notifyItemChanged(displayPosition); // برگرداندن آیتم به حالت عادی
                 }
               }
 
               @Override
-              public void CallBackRight(int pos) {
-                if (pos >= 0 && pos < fileModels.size()) {
-                  FileManagerModel mmap = fileModels.get(pos);
-                  fileListItem.updateItem(pos, mmap);
-                  removedFiles(pos);
+              public void CallBackRight(int displayPosition) {
+                RecyclerView.ViewHolder vh =
+                    bind.recyclerview2.findViewHolderForAdapterPosition(displayPosition);
+                if (vh instanceof FileManagerAd.VH) {
+                  FileManagerAd.VH myVH = (FileManagerAd.VH) vh;
+                  if (myVH.isHeader) {
+                    fileListItem.notifyItemChanged(displayPosition);
+                    return;
+                  }
+                }
+
+                FileManagerModel model = fileListItem.getItem(displayPosition);
+                if (model == null) return;
+
+                int originalPos = fileListItem.getOriginalPosition(displayPosition);
+                if (originalPos >= 0 && originalPos < fileModels.size()) {
+                  removedFiles(originalPos);
+                  fileListItem.notifyItemChanged(displayPosition);
                 }
               }
             });
@@ -651,6 +706,10 @@ public class FileManagerActivity extends BaseCompat
     }
   }
 
+  private Executor uiExecutor() {
+    return command -> runOnUiThread(command);
+  }
+
   private void copySelectedFiles(List<String> paths) {
     if (paths.isEmpty()) {
       Toast.makeText(this, "هیچ فایلی انتخاب نشده است", Toast.LENGTH_SHORT).show();
@@ -726,6 +785,12 @@ public class FileManagerActivity extends BaseCompat
               new FileUtil.OnFileChangeCall() {
                 @Override
                 public void onFileDone() {
+                  for (String oldPath : paths) {
+                    String newPath = Folder + "/" + new File(oldPath).getName();
+                    // ارسال رویداد جابجایی
+                    EventBus.getDefault()
+                        .post(new FileChangeEvent(FileChangeEvent.MOVE, oldPath, newPath));
+                  }
                   reLoadFile();
                   multiSelectionView.setResetActionMoveLayout();
                   exitMultiSelectionMode();
@@ -745,34 +810,33 @@ public class FileManagerActivity extends BaseCompat
 
   private void deleteSelectedFiles(List<String> paths) {
     new MaterialAlertDialogBuilder(this)
-        .setTitle("حذف فایل ها")
-        .setMessage("آیا از حذف " + paths.size() + " فایل اطمینان دارید؟")
+        .setTitle("Delete Files")
+        .setMessage("Are you sure you want to delete " + paths.size() + " file(s)?")
         .setPositiveButton(
-            "حذف",
+            "Delete",
             (d, i) -> {
-              new AsyncTask<Void, Void, Boolean>() {
-                @Override
-                protected Boolean doInBackground(Void... voids) {
-                  for (String path : paths) {
-                    FileUtil.deleteFile(path);
-                  }
-                  return true;
-                }
-
-                @Override
-                protected void onPostExecute(Boolean result) {
-                  multiSelectionView.showProgress(false);
-                  reLoadFile();
-                  Toast.makeText(
-                          FileManagerActivity.this,
-                          paths.size() + " فایل حذف شد",
-                          Toast.LENGTH_SHORT)
-                      .show();
-                  exitMultiSelectionMode();
-                }
-              }.execute();
+              CompletableFuture.supplyAsync(
+                      () -> {
+                        for (String path : paths) {
+                          FileUtil.deleteFile(path);
+                        }
+                        return true;
+                      },
+                      executor)
+                  .thenAcceptAsync(
+                      result -> {
+                        multiSelectionView.showProgress(false);
+                        reLoadFile();
+                        Toast.makeText(
+                                FileManagerActivity.this,
+                                paths.size() + " file(s) deleted",
+                                Toast.LENGTH_SHORT)
+                            .show();
+                        exitMultiSelectionMode();
+                      },
+                      uiExecutor());
             })
-        .setNegativeButton("انصراف", null)
+        .setNegativeButton("Cancel", null)
         .show();
   }
 
@@ -798,66 +862,40 @@ public class FileManagerActivity extends BaseCompat
     String zipPath = Folder + "/" + zipName;
 
     multiSelectionView.showProgress(true);
+    Toast.makeText(this, "start to zip " + paths.size() + " ...", Toast.LENGTH_SHORT).show();
 
-    new AsyncTask<Void, Integer, Boolean>() {
-      private String errorMessage = "";
-
-      @Override
-      protected void onPreExecute() {
-        Toast.makeText(
-                FileManagerActivity.this,
-                "در حال فشرده سازی " + paths.size() + " فایل...",
-                Toast.LENGTH_SHORT)
-            .show();
-      }
-
-      @Override
-      protected Boolean doInBackground(Void... params) {
-        try {
-          ZipFile zipFile = new ZipFile(zipPath);
-          int total = paths.size();
-          int current = 0;
-
-          for (String path : paths) {
-            File file = new File(path);
-            if (file.isDirectory()) {
-              zipFile.addFolder(file);
-            } else {
-              zipFile.addFile(file);
-            }
-            current++;
-            publishProgress(current, total);
-          }
-          return true;
-        } catch (Exception e) {
-          errorMessage = e.getMessage();
-          return false;
-        }
-      }
-
-      @Override
-      protected void onProgressUpdate(Integer... values) {
-
-        Log.d("ZIP", "Progress: " + values[0] + "/" + values[1]);
-      }
-
-      @Override
-      protected void onPostExecute(Boolean success) {
-        multiSelectionView.showProgress(false);
-
-        if (success) {
-          Toast.makeText(
-                  FileManagerActivity.this, "فشرده سازی انجام شد: " + zipName, Toast.LENGTH_SHORT)
-              .show();
-          reLoadFile();
-        } else {
-          Toast.makeText(FileManagerActivity.this, "خطا: " + errorMessage, Toast.LENGTH_SHORT)
-              .show();
-        }
-
-        exitMultiSelectionMode();
-      }
-    }.execute();
+    CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                ZipFile zipFile = new ZipFile(zipPath);
+                for (String path : paths) {
+                  File file = new File(path);
+                  if (file.isDirectory()) {
+                    zipFile.addFolder(file);
+                  } else {
+                    zipFile.addFile(file);
+                  }
+                }
+                return true;
+              } catch (Exception e) {
+                Log.e("ZIP_ERROR", e.getMessage());
+                return false;
+              }
+            },
+            executor)
+        .thenAcceptAsync(
+            success -> {
+              multiSelectionView.showProgress(false);
+              if (success) {
+                Toast.makeText(FileManagerActivity.this, "Done..." + zipName, Toast.LENGTH_SHORT)
+                    .show();
+                reLoadFile();
+              } else {
+                Toast.makeText(FileManagerActivity.this, "Error", Toast.LENGTH_SHORT).show();
+              }
+              exitMultiSelectionMode();
+            },
+            uiExecutor());
   }
 
   public ExrtaFab getFab() {
@@ -1093,7 +1131,7 @@ public class FileManagerActivity extends BaseCompat
 
     GhostFileUtilImpl.changeIconFab(bind.fabAdd, currentState);
     ObjectUtils.setFab(bind.fabAdd);
-
+    TrashManager.getInstance().scheduleAutoClean(24, 100);
     bind.fabAdd.setOnClickListener(
         v -> {
           FileConentChange fabState = FileConentChange.NONE;
@@ -1178,8 +1216,113 @@ public class FileManagerActivity extends BaseCompat
         .getMenu()
         .add(0, 13, 0, getString(R.string.menu_exit))
         .setIcon(R.drawable.drawer_item1);
+    bind.navs.getMenu().add(0, 15, 0, "Empty Trash").setIcon(R.drawable.delete);
 
     DrowerHandler();
+  }
+
+  private void moveToTrashWithUndo(String filePath, String fileName) {
+    TrashManager.getInstance()
+        .moveToTrash(
+            filePath,
+            new TrashManager.TrashCallback() {
+              @Override
+              public void onMoved(File trashFile) {
+                removeFileFromLists(filePath);
+                EventBus.getDefault()
+                    .post(new FileChangeEvent(FileChangeEvent.DELETE, filePath, null));
+                Snackbar snackbar =
+                    Snackbar.make(bind.getRoot(), fileName + " moved to trash", 5000);
+
+                snackbar.setAction(
+                    "undo",
+                    v -> {
+                      TrashManager.getInstance()
+                          .restoreFromTrash(
+                              trashFile,
+                              filePath,
+                              new TrashManager.RestoreCallback() {
+                                @Override
+                                public void onRestored() {
+                                  reLoadFile();
+                                  Snackbar.make(bind.getRoot(), fileName + " restored", 2000)
+                                      .show();
+                                }
+
+                                @Override
+                                public void onError(Exception e) {
+                                  Toast.makeText(
+                                          FileManagerActivity.this,
+                                          "Failed to restore",
+                                          Toast.LENGTH_SHORT)
+                                      .show();
+                                }
+                              });
+                    });
+
+                snackbar.addCallback(
+                    new Snackbar.Callback() {
+                      @Override
+                      public void onDismissed(Snackbar snackbar, int event) {
+                        if (event != DISMISS_EVENT_ACTION) {
+                          CoroutineManager.runDelayed(
+                              TimeUnit.HOURS.toMillis(24),
+                              () -> {
+                                TrashManager.getInstance().deletePermanently(trashFile, null);
+                              });
+                        }
+                      }
+                    });
+
+                snackbar.show();
+
+                if (fileModels.isEmpty()) {
+                  bind.emptyview.show();
+                }
+              }
+
+              @Override
+              public void onError(Exception e) {
+                Toast.makeText(FileManagerActivity.this, "Failed to trash file", Toast.LENGTH_SHORT)
+                    .show();
+              }
+            });
+  }
+
+  private void deleteFilePermanently(String filePath, String fileName) {
+    prodel.setTitle("Deleting...");
+    prodel.setMessage("Deleting " + fileName);
+    prodel.setCancelable(false);
+    prodel.setCanceledOnTouchOutside(false);
+    prodel.show();
+
+    CoroutineManager.runOnIO(
+        () -> {
+          FileUtil.deleteFile(filePath);
+        },
+        new CoroutineManager.ErrorCallback() {
+          @Override
+          public void onSuccess() {
+            prodel.dismiss();
+            removeFileFromLists(filePath);
+
+            Snackbar.make(bind.getRoot(), fileName + " deleted permanently", 3000).show();
+
+            if (fileModels.isEmpty()) {
+              bind.emptyview.show();
+            }
+          }
+
+          @Override
+          public void onError(Exception e) {
+            prodel.dismiss();
+            Toast.makeText(FileManagerActivity.this, "Failed to delete", Toast.LENGTH_SHORT).show();
+          }
+        });
+  }
+
+  private void emptyTrash() {
+    loadAnim(new Intent(this, TrashActivity.class));
   }
 
   public void BackPressed() {
@@ -1307,6 +1450,17 @@ public class FileManagerActivity extends BaseCompat
                 fileListItem.clearFilter();
 
                 fileListItem.submitList(new ArrayList<>(fileModels));
+                if (pendingHighlightPath != null) {
+                  for (int i = 0; i < fileModels.size(); i++) {
+                    if (fileModels.get(i).getFilePath().equals(pendingHighlightPath)) {
+                      fileModels.get(i).setFilestate(FileState.SELECTBELITEM);
+                      fileListItem.notifyItemChanged(i);
+                      bind.recyclerview2.smoothScrollToPosition(i);
+                      break;
+                    }
+                  }
+                  pendingHighlightPath = null;
+                }
                 if (Folder != null && !Folder.isEmpty()) {
                   updateBreadcrumb(Folder);
                 }
@@ -1717,6 +1871,10 @@ public class FileManagerActivity extends BaseCompat
     setDistreeView(pos);
   }
 
+  public void addHistoryFragmentBottomSheet() {
+    new FileHistoryBottomSheet().show(getSupportFragmentManager(), "history");
+  }
+
   @Override
   public void onClick(View view, int pos) {
     FileManagerModel item = fileListItem.getItem(pos);
@@ -1724,7 +1882,9 @@ public class FileManagerActivity extends BaseCompat
     currentPosition = pos;
     String path = item.getFilePath();
     staticstring = path;
-
+    if (path != null && !path.isEmpty()) {
+      historyViewModel.addHistory(path);
+    }
     if (isRootOrInaccessiblePath(path) && FileUtil.isDirectory(path)) {
       GhostToast.showWarning(this, "Cannot access this directory");
       return;
@@ -1752,63 +1912,28 @@ public class FileManagerActivity extends BaseCompat
     Log.d("MultiSelection", "onLongClick called at position: " + pos);
   }
 
-  public void removedFiles(int _pos) {
-    if (_pos < 0 || _pos >= fileModels.size()) {
-      Log.e("FileManager", "Invalid position in removedFiles: " + _pos);
-      return;
-    }
+  public void removedFiles(int originalPos) {
+    if (originalPos < 0 || originalPos >= fileModels.size()) return;
 
-    String filePath = fileModels.get(_pos).getFilePath();
+    String filePath = fileModels.get(originalPos).getFilePath();
     String fileName = new File(filePath).getName();
-
-    var di = new DialogUtil(FileManagerActivity.this);
-    di.setTitle("Removed?");
-    di.setMessage("Are you sure you want to " + fileName);
-    di.setNeutralButton("no", null);
-    di.setPositiveButton(
-        "yes",
-        (p1, d2) -> {
-          new AsyncTask<String, String, String>() {
-            @Override
-            protected void onPreExecute() {
-              prodel.setTitle("deleting...");
-              prodel.setMessage("deleting " + fileName);
-              prodel.setCancelable(false);
-              prodel.setCanceledOnTouchOutside(false);
-              prodel.show();
-            }
-
-            @Override
-            protected String doInBackground(String... params) {
-              String path = params[0];
-              FileUtil.deleteFile(path);
-              return path;
-            }
-
-            @Override
-            protected void onPostExecute(String deletedPath) {
-              prodel.dismiss();
-              removeFileFromLists(deletedPath);
-              runOnUiThread(
-                  () -> {
-                    if (fileModels.isEmpty()) {
-                      if (!bind.emptyview.isShowing()) {
-                        bind.emptyview.show();
-                      }
-                    } else {
-                      if (bind.emptyview.isShowing()) {
-                        bind.emptyview.hide();
-                      }
-                    }
-                  });
-
-              Toast.makeText(
-                      getApplicationContext(), "This file has been deleted", Toast.LENGTH_SHORT)
-                  .show();
-            }
-          }.execute(filePath);
-        });
-    di.build();
+    new MaterialAlertDialogBuilder(FileManagerActivity.this)
+        .setTitle("Move to Trash")
+        .setMessage("Are you sure you want to trash " + fileName + " ?")
+        .setNegativeButton(
+            "Delete Forever",
+            (d, c) -> {
+              deleteFilePermanently(filePath, fileName);
+              // ارسال رویداد حذف
+              EventBus.getDefault()
+                  .post(new FileChangeEvent(FileChangeEvent.DELETE, filePath, null));
+            })
+        .setPositiveButton(
+            "Move to Trash",
+            (c, f) -> {
+              moveToTrashWithUndo(filePath, fileName);
+            })
+        .show();
   }
 
   public void setRenameFile(int _pos) {
@@ -1826,21 +1951,22 @@ public class FileManagerActivity extends BaseCompat
         newName -> {
           File oldFile = new File(currentPath);
           File parentDir = oldFile.getParentFile();
-
           if (parentDir != null) {
             File newFile = new File(parentDir, newName);
             if (oldFile.renameTo(newFile)) {
-
               updateFileInLists(currentPath, newFile.getAbsolutePath());
-
               if (fileListItem != null) {
                 fileListItem.highlightRename(newFile.getAbsolutePath());
               }
+              // ارسال رویداد تغییر نام
+              EventBus.getDefault()
+                  .post(
+                      new FileChangeEvent(
+                          FileChangeEvent.RENAME, currentPath, newFile.getAbsolutePath()));
               Toast.makeText(
                       getApplicationContext(), "Name changed successfully", Toast.LENGTH_SHORT)
                   .show();
             } else {
-
               Toast.makeText(getApplicationContext(), "Error to Rename", Toast.LENGTH_SHORT).show();
             }
           }
@@ -1907,57 +2033,15 @@ public class FileManagerActivity extends BaseCompat
   }
 
   public void SendDataFromCodeEditor(
-      int _position,
-      String _key,
-      List<FileManagerModel> _listmodel1,
-      List<HashMap<String, Object>> _listmap2) {
-
-    FileManagerModel model = _listmodel1.get(_position);
-    tab = model.getFilePath();
-    shp.edit().putString("pos_path", model.getFilePath()).apply();
-
-    if (_listmap2.isEmpty()) {
-      positionTabs = 0;
-      activitiy.setClass(getApplicationContext(), CodeEditorActivity.class);
-      {
-        HashMap<String, Object> _item = new HashMap<>();
-        _item.put(_key, model.getFilePath());
-        _listmap2.add(_item);
-      }
-      shp.edit().putString(_key, new Gson().toJson(_listmap2)).commit();
-      shp.edit().putString("positionTabs", String.valueOf((long) (positionTabs))).commit();
-      loadAnim(activitiy);
-    } else {
-      n = 0;
-      while (true) {
-        if (_listmap2.get((int) n).get(_key).toString().contains(tab)) {
-          activitiy.setClass(getApplicationContext(), CodeEditorActivity.class);
-          shp.edit().putString("positionTabs", String.valueOf((long) (n))).commit();
-          loadAnim(activitiy);
-          break;
-        } else {
-          if (n == (_listmap2.size() - 1)) {
-            activitiy.setClass(getApplicationContext(), CodeEditorActivity.class);
-            {
-              HashMap<String, Object> _item = new HashMap<>();
-              _item.put(_key, model.getFilePath());
-              _listmap2.add(_item);
-            }
-            shp.edit().putString(_key, new Gson().toJson(_listmap2)).commit();
-            shp.edit()
-                .putString("positionTabs", String.valueOf((long) (_listmap2.size() - 1)))
-                .commit();
-            activitiy.putExtra("htmlcode", model.getFilePath());
-            activitiy.putExtra("htmlfile", Uri.parse(model.getFilePath()).getLastPathSegment());
-            File file = new File(model.getFilePath());
-            activitiy.putExtra("root", file.getParent());
-            loadAnim(activitiy);
-            break;
-          }
-        }
-        n++;
-      }
-    }
+      int position,
+      String key,
+      List<FileManagerModel> listmodel,
+      List<HashMap<String, Object>> listmap) {
+    FileManagerModel model = listmodel.get(position);
+    Intent intent = new Intent(this, CodeEditorActivity.class);
+    intent.putExtra("open_file_direct", model.getFilePath());
+    intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    loadAnim(intent);
   }
 
   public void InstallTakesZip(int pos, String path) {
@@ -2033,87 +2117,50 @@ public class FileManagerActivity extends BaseCompat
   }
 
   private void setJarDecompiler() {
-    androidx.appcompat.app.AlertDialog dialog =
-        new GhostWebMaterialDialog(FileManagerActivity.this)
-            .setView(R.layout.classjardicompiler)
-            .setTitle("Dicompiler ")
-            .setMessage("")
-            .setCancelable(true)
-            .setPositiveButton("run", null)
-            .setNegativeButton(android.R.string.cancel, null)
+    String inputJar = staticstring;
+    String outputDir = GetTab;
+
+    if (inputJar == null || inputJar.isEmpty() || outputDir == null || outputDir.isEmpty()) {
+      DataUtil.showMessage(this, "مسیر ورودی یا خروجی نامعتبر");
+      return;
+    }
+
+    var loadingDialog =
+        new MaterialAlertDialogBuilder(this)
+            .setTitle("Decompiling...")
+            .setMessage("Please wait\n" + new File(inputJar).getName())
+            .setCancelable(false)
             .create();
-    dialog.setOnShowListener(
-        (var) -> {
-          EditText input = dialog.findViewById(R.id.input);
-          EditText output = dialog.findViewById(R.id.output);
-          com.google.android.material.textfield.TextInputLayout tvin =
-              dialog.findViewById(R.id.tvin);
-          com.google.android.material.textfield.TextInputLayout tvou =
-              dialog.findViewById(R.id.tvou);
-          ProgressBar pros = dialog.findViewById(R.id.pros);
-          input.setText(staticstring);
-          pros.setVisibility(View.GONE);
-          output.setText(GetTab);
-          Button positive = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-          positive.setOnClickListener(
-              (__) -> {
-                if (output.getText().toString().isEmpty()) {
-                } else {
-                  new AsyncTask<String, String, String>() {
+    loadingDialog.show();
 
-                    @Override
-                    protected void onPreExecute() {
-                      input.setEnabled(false);
-                      output.setEnabled(false);
-                      pros.setEnabled(true);
-                      pros.setVisibility(View.VISIBLE);
-                      tvin.setEnabled(false);
-                      tvou.setEnabled(false);
-                      tvou.setEnabled(false);
-                      positive.setEnabled(false);
-                    }
-
-                    @Override
-                    protected String doInBackground(String... params) {
-                      String _param = params[0];
-                      pv.clear();
-                      pv.add(input.getText().toString());
-                      pv.add("--extraclasspath");
-                      pv.add("/storage/emulated/0/GhostWebIDE/android/android.jar");
-                      pv.add("--outputdir");
-                      pv.add(output.getText().toString());
-                      try {
-                        org.benf.cfr.reader.Main.main(pv.toArray(new String[0]));
-                      } catch (Exception e) {
-                        runOnUiThread(
-                            new Runnable() {
-
-                              @Override
-                              public void run() {
-                                DataUtil.showMessage(getApplicationContext(), e.toString());
-                              }
-                            });
-                      }
-                      return "";
-                    }
-
-                    @Override
-                    protected void onPostExecute(String _result) {
-                      tvin.setEnabled(true);
-                      tvou.setEnabled(true);
-                      input.setEnabled(true);
-                      output.setEnabled(true);
-                      pros.setEnabled(true);
-                      pros.setVisibility(View.GONE);
-                      positive.setEnabled(true);
-                      reLoadFile();
-                      dialog.dismiss();
-                    }
-                  }.execute("");
-                }
-              });
-        });
-    dialog.show();
+    CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                List<String> args = new ArrayList<>();
+                args.add(inputJar);
+                args.add("--extraclasspath");
+                args.add("/storage/emulated/0/GhostWebIDE/android/android.jar");
+                args.add("--outputdir");
+                args.add(outputDir);
+                org.benf.cfr.reader.Main.main(args.toArray(new String[0]));
+                return true;
+              } catch (Exception e) {
+                Log.e("CFR", "Decompile error", e);
+                return false;
+              }
+            },
+            executor)
+        .thenAcceptAsync(
+            success -> {
+              loadingDialog.dismiss();
+              if (success) {
+                reLoadFile();
+                DataUtil.showMessage(FileManagerActivity.this, "Decompile completed");
+              } else {
+                DataUtil.showMessage(FileManagerActivity.this, "Decompile failed");
+              }
+            },
+            uiExecutor());
   }
 
   void loadsvg(int newpos) {
@@ -2474,6 +2521,12 @@ public class FileManagerActivity extends BaseCompat
 
   public void setFolder(String Folder) {
     this.Folder = Folder;
+  }
+
+  public void openDirAndHighlightFile(String dirPath, String pendingHighlightPath) {
+    this.Folder = dirPath;
+    this.pendingHighlightPath = pendingHighlightPath;
+    reLoadFile();
   }
 
   void MakeZipFileFromThread(int _number, String title, String massges, String format) {
@@ -2902,6 +2955,9 @@ public class FileManagerActivity extends BaseCompat
 
                 break;
               }
+            case 15:
+              emptyTrash();
+              break;
           }
           return false;
         });
@@ -3185,99 +3241,6 @@ public class FileManagerActivity extends BaseCompat
         });
   }
 
-  void setItemSheetOld(int _position, View _view) {
-
-    var sheet = new ListSheet();
-    sheet.setSheetDialog(this);
-    sheet.addItem("add toZip", R.drawable.zip_box);
-    sheet.addItem("share", R.drawable.share);
-    sheet.addItem("Add to Project", R.drawable.unzip);
-    sheet.addItem("Rename", R.drawable.rename);
-    sheet.addItem("ReomvedFile", R.drawable.delete);
-    sheet.addItem("AddBookMark", R.drawable.ic_bookmark_white);
-    sheet.addItem("RenameJavaCode?", R.drawable.ic_material_java);
-    sheet.addItem("Shortcut", R.drawable.share);
-    sheet.addItem(getString(R.string.pastjavacode), R.drawable.extension_24px);
-    sheet.setOnItemClickLabe(
-        (pos_) -> {
-          switch (pos_) {
-            case 0:
-              {
-                MakeZipFileFromThreads(_position);
-                sheet.getDismiss(true);
-                break;
-              }
-            case 1:
-              {
-                sheet.getDismiss(true);
-                break;
-              }
-            case 2:
-              {
-                MakeZipFileFromThreads(_position);
-                sheet.getDismiss(true);
-                break;
-              }
-            case 3:
-              {
-                setRenameFile(_position);
-                sheet.getDismiss(true);
-                break;
-              }
-            case 4:
-              {
-                removedFiles(_position);
-                sheet.getDismiss(true);
-                break;
-              }
-            case 5:
-              {
-                bookmark(_position);
-                sheet.getDismiss(true);
-                break;
-              }
-            case 6:
-              {
-                ColorView.renameJavaFileImpl(
-                    FileManagerActivity.this,
-                    fileModels.get(_position).getFilePath(),
-                    Folder,
-                    () -> {
-                      reLoadFile();
-                    });
-                sheet.getDismiss(true);
-                break;
-              }
-            case 7:
-              {
-                sh.createFileShortcut(0, fileModels.get(_position).getFilePath(), () -> {});
-                sheet.getDismiss(true);
-                break;
-              }
-
-            case 8:
-              {
-                var plugin =
-                    new PluginCompressorPgb(
-                        new PluginextractorFace() {
-
-                          @Override
-                          public void onPluginExtractorDone() {
-                            reLoadFile();
-                          }
-
-                          @Override
-                          public void onPluginExtractorError() {}
-                        },
-                        FileManagerActivity.this,
-                        fileModels.get(_position).getFilePath());
-                sheet.getDismiss(true);
-                break;
-              }
-          }
-        });
-  }
-
   public void setDialogGitDownload() {
     GitClone mygit = new GitClone();
     mygit.clone(Folder, this);
@@ -3288,15 +3251,17 @@ public class FileManagerActivity extends BaseCompat
   }
 
   public void bookmark(int position) {
-    a =
+    listBookmark =
         new Gson()
             .fromJson(
                 book.getString(FileBookmarkActivity.keybookmark, "[]"),
                 new TypeToken<ArrayList<HashMap<String, Object>>>() {}.getType());
     mapz32 = new HashMap<>();
     mapz32.put("list", fileModels.get(position).getFilePath());
-    a.add(mapz32);
-    book.edit().putString(FileBookmarkActivity.keybookmark, new Gson().toJson(a)).apply();
+    listBookmark.add(mapz32);
+    book.edit()
+        .putString(FileBookmarkActivity.keybookmark, new Gson().toJson(listBookmark))
+        .apply();
     showMessage("Added!");
   }
 
@@ -3343,6 +3308,29 @@ public class FileManagerActivity extends BaseCompat
       }
     }
     return super.onKeyDown(keyCode, event);
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    EventBus.getDefault().register(this);
+  }
+
+  @Override
+  protected void onStop() {
+    EventBus.getDefault().unregister(this);
+    super.onStop();
+  }
+
+  @Subscribe(threadMode = ThreadMode.MAIN)
+  public void onOpenFileWithSearch(OpenFileWithSearchEvent event) {
+    Intent intent = new Intent(this, CodeEditorActivity.class);
+    intent.putExtra("open_file_direct", event.filePath);
+    intent.putExtra("search_query", event.query);
+    intent.putExtra("search_regex", event.regexMode);
+    intent.putExtra("search_case", event.caseSensitive);
+    intent.putExtra("search_line", event.lineNumber);
+    loadAnim(intent);
   }
 
   private void addNewFileToList(String filePath) {

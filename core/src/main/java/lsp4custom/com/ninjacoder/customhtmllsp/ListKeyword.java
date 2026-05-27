@@ -182,8 +182,6 @@ public class ListKeyword {
   }
 
   public void intallCss3Color(List<CompletionItem> item, String prfex) {
-    var css = new Css3Server();
-    css.installCssColor(item, prfex);
   }
 
   public void installCssAttr(List<CompletionItem> item, String prfex) {
@@ -194,10 +192,6 @@ public class ListKeyword {
   }
 
   public void installCssPadding(List<CompletionItem> item, String prfex) {
-    if (HtmlUtil.hasStyleTag(editor.getTextAsString())) {
-      var cssattr = new Css3Server();
-      cssattr.Padding(item, prfex);
-    }
   }
 
   public void randomColor(List<CompletionItem> item, String prfex) {
@@ -210,8 +204,7 @@ public class ListKeyword {
   public void installFromSora(List<CompletionItem> items, String prfex) {
     for (var keylist : TAGS) {
       if (keylist.contains(prfex)) {
-
-          items.add(getCustomTag(keylist, htmlconfig.HTMLTAG));
+        items.add(getCustomTag(keylist, htmlconfig.HTMLTAG));
       }
     }
   }

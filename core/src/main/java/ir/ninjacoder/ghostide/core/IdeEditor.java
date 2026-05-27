@@ -9,6 +9,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ColorDrawable;
 import com.blankj.utilcode.util.ClipboardUtils;
+import io.github.rosemoe.sora.event.EditorTouchEvents;
+import io.github.rosemoe.sora.util.IntPair;
 import io.github.rosemoe.sora.widget.icon.IconSpan;
 import android.net.Uri;
 import android.os.Bundle;
@@ -107,12 +109,12 @@ public class IdeEditor extends CodeEditor implements IEditor {
     setBracketHighlightEnabled(true);
     setBracketHighlightColor(0xFFFF0000);
     detectRegex();
-//    setDividerGradientColors(
-//        Color.parseColor("#ff7200"),
-//        Color.parseColor("#ff9017"),
-//        Color.parseColor("#ff1007"),
-//        Color.CYAN);
-//
+    //    setDividerGradientColors(
+    //        Color.parseColor("#ff7200"),
+    //        Color.parseColor("#ff9017"),
+    //        Color.parseColor("#ff1007"),
+    //        Color.CYAN);
+    LinkHover();
     return this;
   }
 
@@ -120,6 +122,35 @@ public class IdeEditor extends CodeEditor implements IEditor {
     SharedPreferences.Editor edit = saveTextSize.edit();
     edit.putFloat("newTextSize", e.getNewTextSize());
     edit.apply();
+  }
+
+  void LinkHover() {
+    // subscribeEvent(
+        // EditorTouchEvents.class,
+        // (event, unsubscribe) -> {
+          // MotionEvent motion = event.getEvent();
+          // int action = motion.getActionMasked();
+
+          // if (action == MotionEvent.ACTION_DOWN
+              // || action == MotionEvent.ACTION_UP
+              // || action == MotionEvent.ACTION_CANCEL) {
+
+            // long pos = getPointPositionOnScreen(motion.getX(), motion.getY());
+            // int line = IntPair.getFirst(pos);
+            // int column = IntPair.getSecond(pos);
+
+            // var link = getLinkAtPosition(line, column);
+            // if (link != null) {
+              // if (action == MotionEvent.ACTION_DOWN) {
+                // link.setTemporaryColor(Color.RED);
+                // invalidate();
+              // } else {
+                // link.setTemporaryColor(Color.BLUE);
+                // invalidate();
+              // }
+            // }
+          // }
+        // });
   }
 
   void onClickEvent(ClickEvent click) {

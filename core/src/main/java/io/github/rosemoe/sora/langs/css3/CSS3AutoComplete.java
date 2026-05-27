@@ -25,7 +25,6 @@ public class CSS3AutoComplete implements AutoCompleteProvider {
     List<CompletionItem> items = new ArrayList<>();
 
     Css3Server server = new Css3Server();
-    server.installCssColor(items,prefix);
     server.hot(items,prefix);
     SharedPreferences save_path = GhostIdeAppLoader.getContext().getSharedPreferences("save_path", Activity.MODE_PRIVATE);
     // Add file path completion item

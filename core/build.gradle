@@ -123,10 +123,8 @@ dependencies {
     implementation 'io.noties.markwon:core:4.6.2'
 
     implementation("io.noties.markwon:syntax-highlight:4.6.2") {
-
         exclude group: "org.jetbrains", module: "annotations"
         exclude group: "org.jetbrains", module: "annotations-java5"
-
     }
     implementation("com.caoccao.javet:swc4j:2.0.0") // Must Have
     implementation("com.caoccao.javet:javet-node-android:5.0.1") // Android Node (arm64 and x86_64)
@@ -135,6 +133,7 @@ dependencies {
         exclude group: "org.jetbrains", module: "annotations"
         exclude group: "org.jetbrains", module: "annotations-java5"
     }
+    implementation 'org.greenrobot:eventbus:3.3.1'
     //fab blur mod and toolbar...
     implementation 'com.qmdeve.blurview:core:1.1.3'
 

@@ -46,13 +46,9 @@ public abstract class CustomSheet extends BottomSheetDialog {
     View bottomSheet = findViewById(com.google.android.material.R.id.design_bottom_sheet);
     if (bottomSheet != null) {
       BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(bottomSheet);
-      // باز کردن کامل
       behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-      // جلوگیری از جمع‌شدن
       behavior.setSkipCollapsed(true);
-      // ارتفاع اولیه را صفر کنید
       behavior.setPeekHeight(0);
-      // تنظیم LayoutParams برای Match Parent
       ViewGroup.LayoutParams params = bottomSheet.getLayoutParams();
       params.height = ViewGroup.LayoutParams.MATCH_PARENT;
       bottomSheet.setLayoutParams(params);

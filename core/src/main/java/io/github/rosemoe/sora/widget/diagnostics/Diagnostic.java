@@ -2,6 +2,8 @@ package io.github.rosemoe.sora.diagnostics;
 
 import android.graphics.Color;
 import androidx.core.graphics.ColorUtils;
+import io.github.rosemoe.sora.widget.diagnostics.Quickfix;
+
 
 public class Diagnostic {
   int start, end;
@@ -66,5 +68,10 @@ public class Diagnostic {
 
   public void setColor(int color) {
     this.color = color;
+  }
+  public Quickfix getFix(){
+    var fixitem = new Quickfix();
+      
+    return fixitem;
   }
 }

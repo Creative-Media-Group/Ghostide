@@ -27,6 +27,7 @@ import io.noties.markwon.Markwon;
 import io.noties.markwon.html.HtmlPlugin;
 import ir.ninjacoder.prograsssheet.R;
 import ir.ninjacoder.prograsssheet.databinding.ItemBottomsheetSearchBinding;
+import ir.ninjacoder.prograsssheet.search.events.OpenFileWithSearchEvent;
 import ir.ninjacoder.prograsssheet.search.interfaces.SearchListener;
 import java.io.File;
 import java.util.ArrayList;
@@ -41,20 +42,14 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
   private ItemBottomsheetSearchBinding bind;
 
   public interface OnItemClickListener {
-
     void onItemClick(String filePath);
   }
 
   private SearchAdapter adapter;
-
   private GlobalSearchManager manager;
-
   private OnItemClickListener itemClickListener;
-
   private String pathInput;
-
   private int pendingIcon = -1;
-
   private String currentQuery = "";
 
   @Nullable
@@ -63,8 +58,7 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
       @NonNull LayoutInflater inflater,
       @Nullable ViewGroup container,
       @Nullable Bundle savedInstanceState) {
-    bind =
-        ItemBottomsheetSearchBinding.inflate(LayoutInflater.from(getContext()), container, false);
+    bind = ItemBottomsheetSearchBinding.inflate(LayoutInflater.from(getContext()), container, false);
     return bind.getRoot();
   }
 
@@ -100,9 +94,11 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
   void updateTextColor() {
     var statecolor = MaterialColors.getColor(bind.searchInput, getColorOnSurface());
     if (bind.regexCheck.isChecked()) {
-      statecolor = Color.parseColor("#FFFFA749");
+      statecolor = Color.parseColor("#ff1008");
     } else if (bind.caseCheck.isChecked()) {
-      statecolor = Color.parseColor("#FFAAFF49");
+      statecolor = Color.parseColor("#ff8109");
+    } else if (bind.searchTextMod.isChecked()) {
+      statecolor = Color.parseColor("#fff881");
     } else {
       statecolor = MaterialColors.getColor(bind.searchInput, getColorOnSurface());
     }
@@ -132,7 +128,8 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
     }
     currentQuery = query;
     adapter.setSearchQuery(query);
-    adapter.setSearchMode(bind.regexCheck.isChecked(), bind.caseCheck.isChecked());
+    adapter.setSearchMode(
+        bind.regexCheck.isChecked(), bind.caseCheck.isChecked(), bind.searchTextMod.isChecked());
     adapter.clear();
     setSearching(true);
     bind.resultsText.setText(getMarkDown("_Start Search..._"));
@@ -167,6 +164,7 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
         bind.fileCheck.isChecked(),
         bind.folderCheck.isChecked(),
         bind.hiddenCheck.isChecked(),
+        bind.searchTextMod.isChecked(),
         new SearchListener() {
 
           @Override
@@ -213,14 +211,11 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
                   .runOnUiThread(
                       () -> {
                         setSearching(false);
-                        Log.d(
-                            "GlobalSearch",
-                            "Search completed. Found " + results.size() + " results");
+                        Log.d("GlobalSearch", "Search completed. Found " + results.size() + " results");
                         if (results.isEmpty()) {
                           showMarkdownMessage("_No data found_");
                         } else {
-                          bind.resultsText.setText(
-                              getMarkDown("_Result count:_ " + results.size()));
+                          bind.resultsText.setText(getMarkDown("_Result count:_ " + results.size()));
                         }
                       });
             }
@@ -263,6 +258,7 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
     bind.fileCheck.setEnabled(!searching);
     bind.folderCheck.setEnabled(!searching);
     bind.hiddenCheck.setEnabled(!searching);
+    bind.searchTextMod.setEnabled(!searching);
   }
 
   public void setOnItemClickListener(OnItemClickListener listener) {
@@ -297,18 +293,15 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
   private class SearchAdapter extends RecyclerView.Adapter<SearchAdapter.ViewHolder> {
 
     private List<HashMap<String, Object>> items = new ArrayList<>();
-
     private int icon = android.R.drawable.ic_menu_search;
     private String searchQuery = "";
     private boolean isRegexMode = false;
     private boolean isCaseSensitive = false;
+    private boolean isSearchInContentMode = false;
 
     class ViewHolder extends RecyclerView.ViewHolder {
-
       ImageView icon;
-
       SearchableTextView name;
-
       TextView path;
 
       ViewHolder(View itemView) {
@@ -322,41 +315,94 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
     @NonNull
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-      View view =
+      return new ViewHolder(
           LayoutInflater.from(parent.getContext())
-              .inflate(R.layout.item_search_result, parent, false);
-      return new ViewHolder(view);
+              .inflate(R.layout.item_search_result, parent, false));
     }
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
       HashMap<String, Object> item = items.get(position);
-      String path = (String) item.get("path");
-      String name = (String) item.get("name");
+      String filePath = (String) item.get("path");
+      String fileName = (String) item.get("name");
+      
       if (icon != 0) holder.icon.setImageResource(icon);
-      if (path.endsWith(".gif")) {
+      if (filePath.endsWith(".gif")) {
         Glide.with(holder.icon.getContext())
             .asGif()
-            .load(path)
+            .load(filePath)
             .placeholder(icon)
             .centerCrop()
             .error(new ColorDrawable(Color.parseColor("#720110")))
             .into(holder.icon);
-      } else if (getPath(path)) {
+      } else if (isImageFile(filePath)) {
         Glide.with(holder.icon.getContext())
-            .load(path)
+            .load(filePath)
             .placeholder(icon)
             .circleCrop()
             .error(new ColorDrawable(Color.parseColor("#720110")))
             .into(holder.icon);
       }
-      holder.path.setText(path);
-      setHighlightSearchText(holder.name, name, searchQuery);
+      
+      holder.path.setText(filePath);
+      setHighlightSearchText(holder.name, fileName, searchQuery);
+      boolean isContentMatched = item.containsKey("contentMatched") && (boolean) item.get("contentMatched");
+      int lineNumber = -1;
+      String matchedLineContent = "";
+      
+      if (isContentMatched && isSearchInContentMode) {
+        Object matchedLinesObj = item.get("matchedLines");
+        if (matchedLinesObj instanceof List) {
+          List<?> matchedLines = (List<?>) matchedLinesObj;
+          if (!matchedLines.isEmpty()) {
+            Object first = matchedLines.get(0);
+            if (first instanceof SearchGlobalText.MatchLine) {
+              SearchGlobalText.MatchLine ml = (SearchGlobalText.MatchLine) first;
+              lineNumber = ml.lineNumber;
+              matchedLineContent = ml.content.trim();
+            }
+          }
+        }
+      }
+      
+      final int finalLineNumber = lineNumber;
+      final String finalMatchedLine = matchedLineContent;
+      final boolean isContentMode = isSearchInContentMode;
+      View oldLineView = holder.itemView.findViewWithTag("line_content");
+      if (oldLineView != null && oldLineView.getParent() != null) {
+        ((ViewGroup) holder.itemView).removeView(oldLineView);
+      }
+      
+      if (!finalMatchedLine.isEmpty() && isContentMode) {
+        TextView linePreview = new TextView(holder.itemView.getContext());
+        linePreview.setTag("line_content");
+        linePreview.setTextSize(12f);
+        linePreview.setTextColor(Color.parseColor("#BBBBBB"));
+        linePreview.setPadding(holder.icon.getPaddingLeft() + 8, 4, 8, 4);
+        
+        String previewText = "line " + finalLineNumber + ": " + finalMatchedLine;
+        if (previewText.length() > 180) previewText = previewText.substring(0, 180) + "...";
+        linePreview.setText(previewText);
+        ViewGroup parent = (ViewGroup) holder.itemView;
+        parent.addView(linePreview);
+        ViewGroup.LayoutParams params = linePreview.getLayoutParams();
+        if (params instanceof ViewGroup.MarginLayoutParams) {
+          ((ViewGroup.MarginLayoutParams) params).topMargin = 4;
+          ((ViewGroup.MarginLayoutParams) params).leftMargin = holder.path.getPaddingLeft();
+        }
+        linePreview.setLayoutParams(params);
+      }
+      
+      final String finalPath = filePath;
+      final String finalQuery = searchQuery;
+      final boolean finalRegex = isRegexMode;
+      final boolean finalCase = isCaseSensitive;
+      final int finalLineNumberForEvent = lineNumber;
+      
       holder.itemView.setOnClickListener(
           v -> {
-            if (itemClickListener != null) {
-              itemClickListener.onItemClick(path);
-            }
+            OpenFileWithSearchEvent.post(finalPath, finalQuery, finalRegex, finalCase, finalLineNumberForEvent);
+            if (itemClickListener != null) itemClickListener.onItemClick(finalPath);
             dismiss();
           });
     }
@@ -388,9 +434,10 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
       this.searchQuery = query;
     }
 
-    public void setSearchMode(boolean regexMode, boolean caseSensitive) {
+    public void setSearchMode(boolean regexMode, boolean caseSensitive, boolean searchInContent) {
       this.isRegexMode = regexMode;
       this.isCaseSensitive = caseSensitive;
+      this.isSearchInContentMode = searchInContent;
     }
 
     void setHighlightSearchText(SearchableTextView textView, String fullText, String searchText) {
@@ -399,29 +446,17 @@ public class GlobalSearchBottomSheet extends BottomSheetDialogFragment {
         textView.clearSearch();
         return;
       }
-      SearchTextHelper mod;
-      if (isRegexMode) {
-        mod = SearchTextHelper.REGEX;
-      } else if (isCaseSensitive) {
-        mod = SearchTextHelper.CASEMODE;
-      } else mod = SearchTextHelper.NORMAL;
-
+      SearchTextHelper mod = isRegexMode
+          ? SearchTextHelper.REGEX
+          : (isCaseSensitive ? SearchTextHelper.CASEMODE : SearchTextHelper.NORMAL);
       textView.search(searchText, mod);
     }
 
-    boolean getPath(String path) {
-      List<String> extensions =
-          Arrays.asList(
-              ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".tif", ".webp", ".svg", ".ico",
-              ".heic", ".heif", ".raw", ".cr2", ".nef", ".arw", ".psd", ".ai", ".eps", ".mp4",
-              ".avi", ".mov", ".wmv", ".flv", ".mkv", ".webm", ".m4v", ".mpg", ".mpeg", ".3gp",
-              ".mts", ".m2ts", ".vob", ".ogv", ".divx", ".f4v", ".h264", ".264", ".hevc", ".265",
-              ".rm", ".rmvb", ".asf", ".mxf");
-      for (var ext : extensions) {
-        if (path.endsWith(ext)) {
-          return true;
-        }
-      }
+    boolean isImageFile(String path) {
+      List<String> exts = Arrays.asList(
+          ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".tif", ".webp", ".svg", ".ico",
+          ".heic", ".heif", ".raw", ".cr2", ".nef", ".arw", ".psd", ".ai", ".eps");
+      for (String ext : exts) if (path.toLowerCase().endsWith(ext)) return true;
       return false;
     }
   }

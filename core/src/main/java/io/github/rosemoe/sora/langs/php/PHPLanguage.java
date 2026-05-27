@@ -645,30 +645,7 @@ public class PHPLanguage implements EditorLanguage {
 
   @Override
   public int getIndentAdvance(String content) {
-    try {
-      PhpLexer lexer = new PhpLexer(CharStreams.fromReader(new StringReader(content)));
-      Token token;
-      int advance = 0;
-      while (((token = lexer.nextToken()) != null && token.getType() != token.EOF)) {
-        switch (token.getType()) {
-          case PhpLexer.OpenCurlyBracket:
-          case PhpLexer.OpenRoundBracket:
-          case PhpLexer.OpenSquareBracket:
-            advance++;
-            break;
-          case PhpLexer.CloseCurlyBracket:
-          case PhpLexer.CloseRoundBracket:
-          case PhpLexer.CloseSquareBracket:
-            advance--;
-            break;
-        }
-      }
-      advance = Math.max(0, advance);
-      return advance * 4;
-    } catch (Exception err) {
-
-    }
-    return 0;
+    return 4;
   }
 
   @Override

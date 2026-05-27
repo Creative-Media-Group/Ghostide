@@ -1,5 +1,6 @@
 package ir.ninjacoder.ghostide.core.adapter;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Handler;
@@ -27,6 +28,8 @@ import com.skydoves.powermenu.MenuAnimation;
 import com.skydoves.powermenu.PowerMenu;
 import com.skydoves.powermenu.PowerMenuItem;
 
+import ir.ninjacoder.prograsssheet.effect.ParticleSmasher;
+import ir.ninjacoder.prograsssheet.effect.SmashAnimator;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -67,12 +70,18 @@ import ir.ninjacoder.prograsssheet.perfence.ListItemView;
 public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     implements PopupTextProvider, Filterable {
 
+  private static final int TYPE_HEADER_FOLDER = 0;
+  private static final int TYPE_HEADER_FILE = 1;
+  private static final int TYPE_ITEM_ROW = 2;
+  private static final int TYPE_ITEM_GRID = 3;
+
   private Context context;
   private onClick click;
   private ViewType viewType = ViewType.ROW;
   private List<Child> listChild = new ArrayList<>();
   private List<FileManagerModel> allFiles = new ArrayList<>();
   private List<FileManagerModel> filteredFiles = new ArrayList<>();
+  private List<Object> displayItems = new ArrayList<>();
   private String currentFilter = "";
   private Map<String, FileConentChange> fileContentStates = new HashMap<>();
   private OnFileOperationStateChangeListener stateChangeListener;
@@ -81,6 +90,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
   private final Handler stopAnimationHandler = new Handler(Looper.getMainLooper());
   private final Runnable stopAnimationRunnable = this::stopAnimation;
   private RecyclerView recyclerView;
+  private ParticleSmasher particleSmasher;
   private final RecyclerView.OnScrollListener clearAnimationListener =
       new RecyclerView.OnScrollListener() {
         @Override
@@ -92,6 +102,18 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       };
   private SelectionTracker<Long> selectionTracker;
   private OnMultiSelectionListener multiSelectionListener;
+
+  public static class HeaderItem {
+    private String title;
+
+    public HeaderItem(String title) {
+      this.title = title;
+    }
+
+    public String getTitle() {
+      return title;
+    }
+  }
 
   public interface OnMultiSelectionListener {
     void onSelectionChanged(int count);
@@ -132,8 +154,11 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     if (selectionTracker != null && selectionTracker.hasSelection()) {
       for (Long key : selectionTracker.getSelection()) {
         int pos = getPositionForKey(key);
-        if (pos >= 0 && pos < filteredFiles.size()) {
-          paths.add(filteredFiles.get(pos).getFilePath());
+        if (pos >= 0 && pos < displayItems.size()) {
+          Object item = displayItems.get(pos);
+          if (item instanceof FileManagerModel) {
+            paths.add(((FileManagerModel) item).getFilePath());
+          }
         }
       }
     }
@@ -162,25 +187,54 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     this.click = click;
     this.listChild = listChild;
     this.filteredFiles = new ArrayList<>();
-
-    // استفاده از stableIds برای جلوگیری از پریدن
+    this.particleSmasher = new ParticleSmasher((Activity) context);
     setHasStableIds(true);
   }
 
   @Override
   public long getItemId(int position) {
-    // برگردوندن یک ID ثابت بر اساس position برای جلوگیری از پریدن
-    if (position >= 0 && position < filteredFiles.size()) {
-      return filteredFiles.get(position).getFilePath().hashCode();
+    if (position >= 0 && position < displayItems.size()) {
+      Object item = displayItems.get(position);
+      if (item instanceof FileManagerModel) {
+        return ((FileManagerModel) item).getFilePath().hashCode();
+      } else if (item instanceof HeaderItem) {
+        return -((HeaderItem) item).getTitle().hashCode();
+      }
     }
     return RecyclerView.NO_ID;
+  }
+
+  @Override
+  public int getItemViewType(int position) {
+    if (position < 0 || position >= displayItems.size()) {
+      return viewType == ViewType.ROW ? TYPE_ITEM_ROW : TYPE_ITEM_GRID;
+    }
+
+    if (viewType == ViewType.GRID) {
+      return TYPE_ITEM_GRID;
+    }
+
+    Object item = displayItems.get(position);
+    if (item instanceof HeaderItem) {
+      String title = ((HeaderItem) item).getTitle();
+      return title.equals("Folder") ? TYPE_HEADER_FOLDER : TYPE_HEADER_FILE;
+    }
+
+    return TYPE_ITEM_ROW;
   }
 
   @NonNull
   @Override
   public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
     View view;
-    if (this.viewType == ViewType.ROW) {
+    boolean isHeader = false;
+
+    if (viewType == TYPE_HEADER_FOLDER || viewType == TYPE_HEADER_FILE) {
+      view =
+          LayoutInflater.from(parent.getContext())
+              .inflate(R.layout.header_item_layout, parent, false);
+      isHeader = true;
+    } else if (viewType == TYPE_ITEM_ROW) {
       view =
           LayoutInflater.from(parent.getContext()).inflate(R.layout.folder_remster, parent, false);
     } else {
@@ -188,13 +242,15 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
           LayoutInflater.from(parent.getContext())
               .inflate(R.layout.folder_layout_grid, parent, false);
     }
-    return new VH(view);
+    return new VH(view, isHeader);
   }
 
   @Override
   public void onBindViewHolder(@NonNull VH holder, int position) {
     bind(holder, position);
-    bindViewHolderAnimation(holder);
+    if (!holder.isHeader) {
+      bindViewHolderAnimation(holder);
+    }
   }
 
   @Override
@@ -202,9 +258,12 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     if (payloads.isEmpty()) {
       onBindViewHolder(holder, position);
     } else {
-      boolean isSelected = selectionTracker != null && selectionTracker.isSelected((long) position);
-      holder.roots.setItemSelect(isSelected);
-      bindViewHolderAnimation(holder);
+      if (!holder.isHeader) {
+        boolean isSelected =
+            selectionTracker != null && selectionTracker.isSelected(getItemId(position));
+        holder.roots.setItemSelect(isSelected);
+        bindViewHolderAnimation(holder);
+      }
     }
   }
 
@@ -262,14 +321,27 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
   }
 
   private void bind(VH holder, int position) {
-    if (position < 0 || position >= filteredFiles.size()) {
+    if (position < 0 || position >= displayItems.size()) {
       return;
     }
 
-    FileManagerModel item = filteredFiles.get(position);
-    if (item == null) return;
+    if (holder.isHeader) {
+      Object item = displayItems.get(position);
+      if (item instanceof HeaderItem) {
+        holder.headerTitle.setText(((HeaderItem) item).getTitle());
 
-    boolean isSelected = selectionTracker != null && selectionTracker.isSelected((long) position);
+        holder.headerTitle.setTextColor(
+            MaterialColors.getColor(holder.headerTitle.getContext(), ObjectUtils.colorPrimary, 0));
+      }
+      return;
+    }
+
+    Object displayItem = displayItems.get(position);
+    if (!(displayItem instanceof FileManagerModel)) return;
+
+    FileManagerModel item = (FileManagerModel) displayItem;
+    boolean isSelected =
+        selectionTracker != null && selectionTracker.isSelected(getItemId(position));
     holder.roots.setItemSelect(isSelected);
 
     setSettingTextView(holder.folderName);
@@ -349,7 +421,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       holder.cardblur.setBackgroundTintList(null);
       holder.cardblur.cancelBlur();
       holder.cardblur.setContentPadding(0, 0, 0, 0);
-      holder.roots.setBackground(holder.roots.get(filteredFiles, position));
+      holder.roots.setBackground(holder.roots.get(filteredFiles, getModelPosition(position)));
       holder.cardblur.setClickable(false);
       holder.cardblur.setFocusable(false);
     } else if (viewType == ViewType.GRID) {
@@ -357,9 +429,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       holder.cardblur.setFocusable(true);
       String filePath = item.getFilePath();
       if (shouldApplyBlur(filePath)) {
-        if (holder.getAdapterPosition() == position) {
-          holder.cardblur.setBlurFromImageView(holder.icon, filePath);
-        }
+        holder.cardblur.setBlurFromImageView(holder.icon, filePath);
       } else {
         holder.cardblur.setCardBackgroundColor(null);
         holder.cardblur.cancelBlur();
@@ -367,10 +437,19 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     }
   }
 
+  private int getModelPosition(int displayPosition) {
+    if (displayPosition < 0 || displayPosition >= displayItems.size()) return -1;
+    Object item = displayItems.get(displayPosition);
+    if (item instanceof FileManagerModel) {
+      return filteredFiles.indexOf(item);
+    }
+    return -1;
+  }
+
   private int getPositionForKey(Long key) {
     if (key == null || key == RecyclerView.NO_ID) return RecyclerView.NO_POSITION;
     int position = key.intValue();
-    return (position >= 0 && position < filteredFiles.size()) ? position : RecyclerView.NO_POSITION;
+    return (position >= 0 && position < displayItems.size()) ? position : RecyclerView.NO_POSITION;
   }
 
   public void highlightFile(String path, FileState state) {
@@ -384,7 +463,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     for (int i = 0; i < filteredFiles.size(); i++) {
       if (filteredFiles.get(i).getFilePath().equals(path)) {
         filteredFiles.get(i).setFilestate(state);
-        notifyItemChanged(i);
+        notifyDisplayItemChanged(path);
         break;
       }
     }
@@ -430,7 +509,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     for (int i = 0; i < filteredFiles.size(); i++) {
       if (filteredFiles.get(i).getFilePath().equals(path)) {
         filteredFiles.get(i).setFilestate(FileState.RENAME);
-        notifyItemChanged(i);
+        notifyDisplayItemChanged(path);
         break;
       }
     }
@@ -456,7 +535,18 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     for (int i = 0; i < filteredFiles.size(); i++) {
       if (filteredFiles.get(i).getFilePath().equals(path)) {
         filteredFiles.get(i).setFilestate(FileState.ADD);
-        notifyItemChanged(i, "IS_NEW_CHANGED");
+        notifyDisplayItemChanged(path);
+        break;
+      }
+    }
+  }
+
+  private void notifyDisplayItemChanged(String path) {
+    for (int i = 0; i < displayItems.size(); i++) {
+      Object item = displayItems.get(i);
+      if (item instanceof FileManagerModel
+          && ((FileManagerModel) item).getFilePath().equals(path)) {
+        notifyItemChanged(i);
         break;
       }
     }
@@ -474,13 +564,18 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
   @NonNull
   @Override
   public CharSequence getPopupText(int position) {
-    if (position < 0 || position >= filteredFiles.size()) return "";
-    String fileName = new File(filteredFiles.get(position).getFilePath()).getName();
-    return fileName.length() > 0 ? fileName.substring(0, 1).toUpperCase() : "";
+    if (position < 0 || position >= displayItems.size()) return "";
+    Object item = displayItems.get(position);
+    if (item instanceof FileManagerModel) {
+      String fileName = new File(((FileManagerModel) item).getFilePath()).getName();
+      return fileName.length() > 0 ? fileName.substring(0, 1).toUpperCase() : "";
+    }
+    return "";
   }
 
   public void setViewType(ViewType viewType) {
     this.viewType = viewType;
+    buildDisplayList();
     notifyDataSetChanged();
   }
 
@@ -488,8 +583,46 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     currentFilter = "";
     allFiles = (list == null) ? new ArrayList<>() : new ArrayList<>(list);
     filteredFiles = (list == null) ? new ArrayList<>() : new ArrayList<>(list);
+    buildDisplayList();
     resetAnimation();
     notifyDataSetChanged();
+  }
+
+  private void buildDisplayList() {
+    displayItems.clear();
+
+    if (viewType == ViewType.GRID) {
+
+      for (FileManagerModel item : allFiles) {
+        displayItems.add(item);
+      }
+      return;
+    }
+
+    List<FileManagerModel> folders = new ArrayList<>();
+    List<FileManagerModel> files = new ArrayList<>();
+
+    for (FileManagerModel item : allFiles) {
+      if (FileUtil.isDirectory(item.getFilePath())) {
+        folders.add(item);
+      } else {
+        files.add(item);
+      }
+    }
+
+    if (!folders.isEmpty()) {
+      displayItems.add(new HeaderItem("Folder"));
+      for (FileManagerModel folder : folders) {
+        displayItems.add(folder);
+      }
+    }
+
+    if (!files.isEmpty()) {
+      displayItems.add(new HeaderItem("File"));
+      for (FileManagerModel file : files) {
+        displayItems.add(file);
+      }
+    }
   }
 
   public interface onClick {
@@ -537,11 +670,14 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       if (view != null) {
         RecyclerView.ViewHolder holder = recyclerView.getChildViewHolder(view);
         if (holder instanceof VH) {
-          int position = holder.getAdapterPosition();
-          if (position != RecyclerView.NO_POSITION
-              && position >= 0
-              && position < filteredFiles.size()) {
-            return new FileItemDetails(position, (long) position);
+          VH vh = (VH) holder;
+          if (!vh.isHeader) {
+            int position = holder.getAdapterPosition();
+            if (position != RecyclerView.NO_POSITION
+                && position >= 0
+                && position < displayItems.size()) {
+              return new FileItemDetails(position, getItemId(position));
+            }
           }
         }
       }
@@ -560,17 +696,18 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
 
     @Override
     public Long getKey(int position) {
-      if (position < 0 || position >= filteredFiles.size()) return RecyclerView.NO_ID;
-      return (long) position;
+      return getItemId(position);
     }
 
     @Override
     public int getPosition(@NonNull Long key) {
       if (key == null || key == RecyclerView.NO_ID) return RecyclerView.NO_POSITION;
-      int position = key.intValue();
-      return (position < 0 || position >= filteredFiles.size())
-          ? RecyclerView.NO_POSITION
-          : position;
+      for (int i = 0; i < displayItems.size(); i++) {
+        if (getItemId(i) == key) {
+          return i;
+        }
+      }
+      return RecyclerView.NO_POSITION;
     }
   }
 
@@ -579,9 +716,18 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     protected ListItemView roots;
     protected ImageView icon, iconMoreOptions;
     protected BlurMaterialCardView cardblur;
+    protected TextView headerTitle;
+    public boolean isHeader;
 
-    public VH(View view) {
+    public VH(View view, boolean isHeader) {
       super(view);
+      this.isHeader = isHeader;
+
+      if (isHeader) {
+        headerTitle = view.findViewById(R.id.headerTitle);
+        return;
+      }
+
       folderName = view.findViewById(R.id.folderName);
       tvTools = view.findViewById(R.id.tvTools);
       roots = view.findViewById(R.id.roots);
@@ -593,52 +739,65 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
         click.onChildFile(getAdapterPosition());
       }
 
-      iconMoreOptions.setOnClickListener(v -> showPopupMenu(v, getAdapterPosition()));
+      iconMoreOptions.setOnClickListener(
+          v -> {
+            int pos = getRealAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) {
+              showPopupMenu(v, pos);
+            }
+          });
 
       roots.setOnLongClickListener(
           v -> {
-            int position = getAbsoluteAdapterPosition();
+            int position = getRealAdapterPosition();
             if (position == RecyclerView.NO_POSITION) return false;
             if (selectionTracker != null) {
-              selectionTracker.select((long) position);
+              selectionTracker.select(FileManagerAd.this.getItemId(position));
             }
             return true;
           });
 
       roots.setOnClickListener(
           v -> {
-            int position = getAbsoluteAdapterPosition();
+            int position = getRealAdapterPosition();
             if (position == RecyclerView.NO_POSITION) return;
             if (selectionTracker != null && selectionTracker.hasSelection()) {
-              if (selectionTracker.isSelected((long) position)) {
-                selectionTracker.deselect((long) position);
-              } else {
-                selectionTracker.select((long) position);
-              }
-              // فقط position فعلی رو آپدیت کن، نه کل لیست
-              notifyItemChanged(position, "selection_changed");
+              long itemId = FileManagerAd.this.getItemId(position);
+              if (selectionTracker.isSelected(itemId)) selectionTracker.deselect(itemId);
+              else selectionTracker.select(itemId);
+              FileManagerAd.this.notifyItemChanged(position);
             } else {
               click.onClick(v, position);
             }
           });
     }
 
+    private int getRealAdapterPosition() {
+      int pos = getAbsoluteAdapterPosition();
+      if (pos == RecyclerView.NO_POSITION || pos < 0 || pos >= displayItems.size())
+        return RecyclerView.NO_POSITION;
+      if (displayItems.get(pos) instanceof HeaderItem) return RecyclerView.NO_POSITION;
+      return pos;
+    }
+
     public ItemDetailsLookup.ItemDetails<Long> getItemDetails() {
-      int position = getAbsoluteAdapterPosition();
-      if (position == RecyclerView.NO_POSITION
-          || position < 0
-          || position >= filteredFiles.size()) {
+      int position = getRealAdapterPosition();
+      if (position == RecyclerView.NO_POSITION) {
         return null;
       }
-      return new FileItemDetails(position, (long) position);
+      // اصلاح: استفاده از FileManagerAd.this.getItemId با پاس دادن position
+      return new FileItemDetails(position, FileManagerAd.this.getItemId(position));
     }
   }
 
-  private void showPopupMenu(View v, int adapterPosition) {
-    if (adapterPosition == RecyclerView.NO_POSITION || adapterPosition >= filteredFiles.size())
+  private void showPopupMenu(View v, int displayPosition) {
+    if (displayPosition == RecyclerView.NO_POSITION || displayPosition >= displayItems.size())
       return;
 
-    String filePath = filteredFiles.get(adapterPosition).getFilePath();
+    Object item = displayItems.get(displayPosition);
+    if (!(item instanceof FileManagerModel)) return;
+
+    String filePath = ((FileManagerModel) item).getFilePath();
 
     var menu =
         new PowerMenu.Builder(v.getContext())
@@ -673,7 +832,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
             }
             case 1 -> {
               fileContentStates.put(filePath, FileConentChange.COPYING);
-              notifyItemChanged(adapterPosition);
+              notifyDisplayItemChanged(filePath);
               if (stateChangeListener != null) {
                 stateChangeListener.onStateChanged(FileConentChange.COPYING);
               }
@@ -681,23 +840,29 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
             }
             case 2 -> {
               fileContentStates.put(filePath, FileConentChange.MOVEING);
-              notifyItemChanged(adapterPosition);
+              notifyDisplayItemChanged(filePath);
               if (stateChangeListener != null) {
                 stateChangeListener.onStateChanged(FileConentChange.MOVEING);
               }
               menu.dismiss();
             }
             case 3 -> {
-              ((FileManagerActivity) context).setRenameFile(adapterPosition);
+              int posInFiltered = getFilteredPositionForPath(filePath);
+              if (posInFiltered >= 0) {
+                ((FileManagerActivity) context).setRenameFile(posInFiltered);
+              }
               menu.dismiss();
             }
             case 4 -> {
-              ((FileManagerActivity) context).removedFiles(adapterPosition);
+              int posInFiltered = getFilteredPositionForPath(filePath);
+              if (posInFiltered >= 0) {
+                ((FileManagerActivity) context).removedFiles(posInFiltered);
+              }
               menu.dismiss();
             }
             case 5 -> {
               var fileShareManager = new FileShareManager(context);
-              File file = new File(filteredFiles.get(adapterPosition).getFilePath());
+              File file = new File(filePath);
               try {
                 if (file.isFile()) fileShareManager.shareFile(file);
               } catch (Exception e) {
@@ -706,37 +871,43 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
               menu.dismiss();
             }
             case 6 -> {
-              ((FileManagerActivity) context).MakeZipFileFromThreads(adapterPosition);
+              int posInFiltered = getFilteredPositionForPath(filePath);
+              if (posInFiltered >= 0) {
+                ((FileManagerActivity) context).MakeZipFileFromThreads(posInFiltered);
+              }
               menu.dismiss();
             }
             case 7 -> {
-              ShortcutInfoImpl impl =
-                  new ShortcutInfoImpl(context, filteredFiles.get(adapterPosition).getFilePath());
-              impl.createFileShortcut(
-                  0, filteredFiles.get(adapterPosition).getFilePath(), () -> {});
+              ShortcutInfoImpl impl = new ShortcutInfoImpl(context, filePath);
+              impl.createFileShortcut(0, filePath, () -> {});
               menu.dismiss();
             }
             case 8 -> {
-              ((FileManagerActivity) context).bookmark(adapterPosition);
+              int posInFiltered = getFilteredPositionForPath(filePath);
+              if (posInFiltered >= 0) {
+                ((FileManagerActivity) context).bookmark(posInFiltered);
+              }
               menu.dismiss();
             }
             case 9 -> {
-              pgbmaker(adapterPosition);
+              int posInFiltered = getFilteredPositionForPath(filePath);
+              if (posInFiltered >= 0) {
+                pgbmaker(posInFiltered);
+              }
               menu.dismiss();
             }
             case 10 -> {
               ColorView.renameJavaFileImpl(
                   context,
-                  filteredFiles.get(adapterPosition).getFilePath(),
+                  filePath,
                   ((FileManagerActivity) context).getFolder(),
                   () -> ((FileManagerActivity) context).reLoadFile());
               menu.dismiss();
             }
             case 11 -> {
-              var path = filteredFiles.get(adapterPosition).getFilePath();
-              if (FileUtil.isDirectory(path)) {
+              if (FileUtil.isDirectory(filePath)) {
                 GTheme.pack(
-                    path,
+                    filePath,
                     ((FileManagerActivity) context).getFolder() + "/",
                     context,
                     () -> ((FileManagerActivity) context).reLoadFile());
@@ -748,6 +919,15 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
         });
 
     menu.showAsDropDown(v);
+  }
+
+  private int getFilteredPositionForPath(String path) {
+    for (int i = 0; i < filteredFiles.size(); i++) {
+      if (filteredFiles.get(i).getFilePath().equals(path)) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   void pgbmaker(int pos) {
@@ -772,18 +952,16 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
   }
 
   @Override
-  public int getItemViewType(int position) {
-    return viewType.getValue();
-  }
-
-  @Override
   public int getItemCount() {
-    return filteredFiles.size();
+    return displayItems.size();
   }
 
   public FileManagerModel getItem(int position) {
-    if (position >= 0 && position < filteredFiles.size()) {
-      return filteredFiles.get(position);
+    if (position >= 0 && position < displayItems.size()) {
+      Object item = displayItems.get(position);
+      if (item instanceof FileManagerModel) {
+        return (FileManagerModel) item;
+      }
     }
     return null;
   }
@@ -797,6 +975,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       filter(currentFilter);
     } else {
       filteredFiles = new ArrayList<>(allFiles);
+      buildDisplayList();
       notifyDataSetChanged();
     }
   }
@@ -828,16 +1007,15 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
     return new ArrayList<>(allFiles);
   }
 
-  public int getOriginalPosition(int filteredPosition) {
-    if (!isFiltered()) return filteredPosition;
+  public int getOriginalPosition(int displayPosition) {
+    if (displayPosition < 0 || displayPosition >= displayItems.size()) return -1;
 
-    if (filteredPosition < 0 || filteredPosition >= filteredFiles.size()) return -1;
+    Object item = displayItems.get(displayPosition);
+    if (!(item instanceof FileManagerModel)) return -1;
 
-    FileManagerModel filteredItem = filteredFiles.get(filteredPosition);
-    String filteredPath = filteredItem.getFilePath();
-
+    String path = ((FileManagerModel) item).getFilePath();
     for (int i = 0; i < allFiles.size(); i++) {
-      if (allFiles.get(i).getFilePath().equals(filteredPath)) {
+      if (allFiles.get(i).getFilePath().equals(path)) {
         return i;
       }
     }
@@ -850,7 +1028,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       for (int i = 0; i < filteredFiles.size(); i++) {
         if (filteredFiles.get(i).getFilePath().equals(newItem.getFilePath())) {
           filteredFiles.set(i, newItem);
-          notifyItemChanged(i);
+          notifyDisplayItemChanged(newItem.getFilePath());
           break;
         }
       }
@@ -892,11 +1070,52 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       var model = filteredFiles.get(i);
       if (model.getFilePath().equals(path)) {
         model.setFilestate(FileState.DELETED);
-        filteredFiles.remove(i);
-        notifyItemRemoved(i);
-        if (i < filteredFiles.size()) {
-          notifyItemRangeChanged(i, filteredFiles.size() - i);
+        final int filteredPosition = i;
+
+        int displayPos = -1;
+        for (int j = 0; j < displayItems.size(); j++) {
+          Object item = displayItems.get(j);
+          if (item instanceof FileManagerModel
+              && ((FileManagerModel) item).getFilePath().equals(path)) {
+            displayPos = j;
+            break;
+          }
         }
+
+        if (displayPos >= 0) {
+          final int finalDisplayPos = displayPos;
+
+          if (recyclerView != null && particleSmasher != null) {
+            RecyclerView.ViewHolder viewHolder =
+                recyclerView.findViewHolderForAdapterPosition(finalDisplayPos);
+
+            if (viewHolder instanceof VH) {
+              VH holder = (VH) viewHolder;
+              particleSmasher
+                  .with(holder.roots)
+                  .setStyle(SmashAnimator.STYLE_EXPLOSION)
+                  .setDuration(800)
+                  .addAnimatorListener(
+                      new SmashAnimator.OnAnimatorListener() {
+                        @Override
+                        public void onAnimatorStart() {}
+
+                        @Override
+                        public void onAnimatorEnd() {
+                          filteredFiles.remove(filteredPosition);
+                          buildDisplayList();
+                          notifyDataSetChanged();
+                        }
+                      })
+                  .start();
+              return;
+            }
+          }
+        }
+
+        filteredFiles.remove(filteredPosition);
+        buildDisplayList();
+        notifyDataSetChanged();
         break;
       }
     }
@@ -913,6 +1132,7 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
       filter(currentFilter);
     } else {
       filteredFiles = new ArrayList<>(allFiles);
+      buildDisplayList();
       notifyDataSetChanged();
     }
   }
@@ -1007,9 +1227,46 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
         filteredFiles =
             (results.values != null) ? (List<FileManagerModel>) results.values : new ArrayList<>();
         currentFilter = constraint != null ? constraint.toString() : "";
+
+        buildFilteredDisplayList();
         notifyDataSetChanged();
       }
     };
+  }
+
+  private void buildFilteredDisplayList() {
+    displayItems.clear();
+
+    if (viewType == ViewType.GRID || currentFilter.isEmpty()) {
+
+      buildDisplayList();
+      return;
+    }
+
+    List<FileManagerModel> folders = new ArrayList<>();
+    List<FileManagerModel> files = new ArrayList<>();
+
+    for (FileManagerModel item : filteredFiles) {
+      if (FileUtil.isDirectory(item.getFilePath())) {
+        folders.add(item);
+      } else {
+        files.add(item);
+      }
+    }
+
+    if (!folders.isEmpty()) {
+      displayItems.add(new HeaderItem("Folder"));
+      for (FileManagerModel folder : folders) {
+        displayItems.add(folder);
+      }
+    }
+
+    if (!files.isEmpty()) {
+      displayItems.add(new HeaderItem("File"));
+      for (FileManagerModel file : files) {
+        displayItems.add(file);
+      }
+    }
   }
 
   public void filter(String text) {
@@ -1047,8 +1304,10 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
   @Override
   public void onViewRecycled(@NonNull VH holder) {
     super.onViewRecycled(holder);
-    holder.cardblur.setBackground(null);
-    holder.cardblur.cancelBlur();
+    if (!holder.isHeader) {
+      holder.cardblur.setBackground(null);
+      holder.cardblur.cancelBlur();
+    }
   }
 
   public SearchMode getCurrentSearchMode() {
@@ -1124,22 +1383,12 @@ public class FileManagerAd extends RecyclerView.Adapter<FileManagerAd.VH>
 
   public void setFileContentState(String filePath, FileConentChange state) {
     fileContentStates.put(filePath, state);
-    for (int i = 0; i < filteredFiles.size(); i++) {
-      if (filteredFiles.get(i).getFilePath().equals(filePath)) {
-        notifyItemChanged(i);
-        break;
-      }
-    }
+    notifyDisplayItemChanged(filePath);
   }
 
   public void clearFileContentState(String filePath) {
     fileContentStates.remove(filePath);
-    for (int i = 0; i < filteredFiles.size(); i++) {
-      if (filteredFiles.get(i).getFilePath().equals(filePath)) {
-        notifyItemChanged(i);
-        break;
-      }
-    }
+    notifyDisplayItemChanged(filePath);
   }
 
   public Map<String, FileConentChange> getFileContentStatesMap() {

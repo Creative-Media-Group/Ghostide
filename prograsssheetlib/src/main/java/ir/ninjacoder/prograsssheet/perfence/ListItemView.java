@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 import com.google.android.material.color.MaterialColors;
 import java.util.ArrayList;
 import java.util.List;
+import android.animation.LayoutTransition;
 import static com.google.android.material.R.attr.*;
 
 public class ListItemView extends LinearLayout {
@@ -51,6 +52,7 @@ public class ListItemView extends LinearLayout {
     TypedArray a = getContext().obtainStyledAttributes(set, R.styleable.ListItemViews);
     if (set != null) {
       try {
+        setLayoutTransition(new LayoutTransition());
         int strokesize = a.getDimensionPixelSize(R.styleable.ListItemViews_strokesize, 0);
         if (strokesize > 0) setStorkeSize(strokesize);
         int strcolor = a.getColor(R.styleable.ListItemViews_strokecolor, 0);
@@ -369,8 +371,20 @@ public class ListItemView extends LinearLayout {
     setBackground(newBackground);
     invalidate();
     requestLayout();
+    
   }
-
+@Override
+protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    // اعمال حاشیه پایین خودکار (فقط یک ب
+    if (getLayoutParams() instanceof MarginLayoutParams) {
+        MarginLayoutParams lp = (MarginLayoutParams) getLayoutParams();
+        if (lp.bottomMargin == 0) {
+            lp.bottomMargin = (int) dpToPx(4);
+            setLayoutParams(lp);
+        }
+    }
+}
   @Override
   protected void onDetachedFromWindow() {
     super.onDetachedFromWindow();
